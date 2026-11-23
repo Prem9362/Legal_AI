@@ -1,6 +1,5 @@
 import io
 import os
-import uuid
 from pathlib import Path
 
 import chromadb
@@ -10,11 +9,12 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from PyPDF2 import PdfReader
 
 # Load API key from backend/.env
-load_dotenv(Path(__file__).resolve().parent / ".env")
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+load_dotenv(BACKEND_DIR / ".env")
 
 MODEL_NAME = "openai/gpt-oss-120b"
 client = chromadb.PersistentClient(
-    path=str(Path(__file__).resolve().parent / "database" / "chroma_db")
+    path=str(BACKEND_DIR / "database" / "chroma_db")
 )
 collection = None
 llm = None

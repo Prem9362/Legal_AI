@@ -2,8 +2,9 @@
 
 Simple project structure:
 - `frontend/`: HTML, CSS, JavaScript
-- `backend/main.py`: FastAPI API and PostgreSQL PDF storage
-- `backend/pipeline.py`: PDF extraction, chunking, ChromaDB retrieval, Groq response, and last 5 chat exchanges as context
+- `backend/main.py`: FastAPI routes and frontend file serving
+- `backend/services/document_pipeline.py`: PDF extraction, chunking, ChromaDB retrieval, Groq response, and chat context
+- `backend/storage/postgres.py`: PostgreSQL storage for original PDF files
 - `backend/database/chroma_db/`: persistent ChromaDB files
 
 ## Setup
