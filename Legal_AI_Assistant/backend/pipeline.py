@@ -70,7 +70,7 @@ def answer_question(question: str, history=None):
     if count == 0:
         return "No text was indexed from this PDF.", []
 
-    result = collection.query(query_texts=[question], n_results=min(3, count))
+    result = collection.query(query_texts=[question], n_results=min(5, count))
     context = result["documents"][0] if result.get("documents") else []
 
     past_chat = (history or [])[-10:]  # last 5 user/assistant exchanges
@@ -81,21 +81,28 @@ def answer_question(question: str, history=None):
     )
 
     prompt = f"""
-You are a contract assistant. Answer the current question using the PDF context.
-Use the past conversation only to understand follow-up questions and references.
-Do not treat conversation history as evidence about the contract.
-Do not invent legal facts. If the PDF context does not contain the answer,
-reply exactly: "Answer Not found in given context."
-Keep the answer concise, around 2 to 6 lines.
+        You are a contract assistant. Answer the user's question using the PDF context.
 
-Past conversation (for context only):
-{chat_text}
+        Instructions:
+        - Use the PDF context as your source of truth.
+        - Use past conversation only to understand follow-up questions.
+        - Do not treat conversation history as evidence.
+        - For broad questions, combine information from multiple relevant context chunks.
+        - You may infer the purpose of an agreement from its scope and service descriptions,
+        but clearly state that it is an inferred purpose.
+        - Do not invent contract details.
+        - If the context does not contain enough information to answer,
+        reply exactly: "Answer Not found in given context."
+        - Keep answers concise and easy to understand.
 
-Question:
-{question}
+        Past conversation:
+        {chat_text}
 
-PDF context:
-{context}
-"""
+        Question:
+        {question}
+
+        PDF context:
+        {context}
+        """
     response = get_llm().invoke(prompt)
     return response.content, context
