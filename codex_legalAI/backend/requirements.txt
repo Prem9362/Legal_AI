@@ -7,3 +7,4 @@ python-dotenv
 langchain-groq
 langchain-text-splitters
 pg8000
+PyMuPDF

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Review Contract Issues</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:wght@600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header class="nav">
+    <div class="brand"><span class="logo">§</span> Contract Assistant</div>
+    <span class="tag">Issue review</span>
+  </header>
+
+  <main class="flags-layout">
+    <section class="card flags-card">
+      <h2>Review potential issues</h2>
+      <p class="muted">Choose your role so the review can focus on terms that matter to your side.</p>
+
+      <form id="flagsForm" class="flags-form">
+        <label for="perspective">I am the</label>
+        <select id="perspective" required>
+          <option value="Client">Client</option>
+          <option value="Vendor">Vendor</option>
+        </select>
+        <button class="btn" id="reviewBtn" type="submit">Review contract</button>
+      </form>
+
+      <p class="note">Flags are suggestions for review, not legal advice. LLM findings are shown only when their quoted evidence appears in the contract text.</p>
+      <p class="status" id="flagsStatus"></p>
+
+      <details class="key-values" id="valuesPanel" hidden>
+        <summary>View extracted contract values</summary>
+        <pre id="keyValues"></pre>
+      </details>
+
+      <section id="flagsResults" class="flags-results" hidden>
+        <h3>Findings, highest priority first</h3>
+        <div id="flagsList"></div>
+      </section>
+
+      <div class="flags-actions">
+        <a class="btn" href="/">Back to contract chat</a>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/flags.js"></script>
+</body>
+</html>

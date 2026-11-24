@@ -203,3 +203,119 @@
       .nav { padding: 12px 18px; }
     }
   
+/* ---------- contract summary page ---------- */
+.summary-layout {
+  max-width: 900px;
+  margin: 28px auto;
+  padding: 0 24px;
+}
+.summary-card { padding: 28px; }
+.summary-content {
+  margin-top: 16px;
+  padding: 18px;
+  background: #f7f8fa;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  white-space: pre-wrap;
+}
+.summary-actions { margin-top: 20px; }
+.summary-content {
+  line-height: 1.75;
+  font-size: 15px;
+}
+
+.feature-link {
+  display: block;
+  margin-top: 10px;
+  text-align: center;
+  text-decoration: none;
+}
+.clause-layout {
+  max-width: 900px;
+  margin: 28px auto;
+  padding: 0 24px;
+}
+.clause-card { padding: 28px; }
+.clause-form { display: flex; gap: 10px; margin: 20px 0 10px; }
+.clause-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font: inherit;
+}
+.clause-results { margin-top: 26px; }
+.clause-results h3 { margin: 20px 0 8px; }
+.clause-brief { white-space: pre-wrap; }
+.clause-source {
+  margin-top: 8px;
+  padding: 12px;
+  background: #fafbfc;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--gold);
+  border-radius: 6px;
+  white-space: pre-wrap;
+}
+@media (max-width: 600px) {
+  .clause-form { flex-direction: column; }
+}
+.flags-layout {
+  max-width: 920px;
+  margin: 28px auto;
+  padding: 0 24px;
+}
+.flags-card { padding: 28px; }
+.flags-form {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 22px 0 10px;
+  flex-wrap: wrap;
+}
+.flags-form select {
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font: inherit;
+  background: #fff;
+}
+.flags-results { margin-top: 24px; }
+.flag-card {
+  margin-top: 14px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-left: 5px solid #8491a5;
+  border-radius: 10px;
+  background: #fff;
+}
+.flag-card.high { border-left-color: #b42318; }
+.flag-card.medium { border-left-color: #b8893b; }
+.flag-card.low { border-left-color: #1a7f4b; }
+.flag-card h4 { display: inline-block; margin: 0 12px 8px 0; }
+.severity {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.flag-card blockquote {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--gold);
+  background: #fafbfc;
+  white-space: pre-wrap;
+}
+.flag-card a { color: var(--accent); font-weight: 600; }
+.page-note { color: var(--muted); font-size: 13px; }
+.key-values { margin-top: 20px; }
+.key-values pre {
+  padding: 14px;
+  background: #f7f8fa;
+  border-radius: 8px;
+  overflow-x: auto;
+}
+.flags-actions { margin-top: 24px; }

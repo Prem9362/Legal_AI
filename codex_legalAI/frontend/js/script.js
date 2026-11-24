@@ -7,6 +7,9 @@
     const drop = document.getElementById("drop");
     const fileName = document.getElementById("fileName");
     const uploadBtn = document.getElementById("uploadBtn");
+    const summaryBtn = document.getElementById("summaryBtn");
+        const findClauseBtn = document.getElementById("findClauseBtn");
+    const flagsBtn = document.getElementById("flagsBtn");
     const statusEl = document.getElementById("status");
     const messages = document.getElementById("messages");
     const askForm = document.getElementById("askForm");
@@ -50,6 +53,9 @@
       formData.append("file", file);            // "file" matches main.py
 
       uploadBtn.disabled = true;
+      summaryBtn.disabled = true;
+      findClauseBtn.disabled = true;
+      flagsBtn.disabled = true;
       setStatus("Reading and indexing your document...");
 
       try {
@@ -60,6 +66,9 @@
         setStatus("Ready: " + data.chunks + " sections indexed.", "ok");
         questionInput.disabled = false;
         askBtn.disabled = false;
+        summaryBtn.disabled = false;
+        findClauseBtn.disabled = false;
+        flagsBtn.disabled = false;
         questionInput.placeholder = "Ask something about your contract...";
         addMessage("bot", "Done! I've read " + data.filename + ". What would you like to know?");
       } catch (e) {
@@ -147,3 +156,26 @@
     // ---------- upcoming functionality ----------
     // Add new features' JS below (clause lookup, summary, flags, comparison)
   
+flagsBtn.addEventListener("click", () => {
+  if (!flagsBtn.disabled) window.location.href = "/flags";
+});
+
+findClauseBtn.addEventListener("click", () => {
+  if (!findClauseBtn.disabled) window.location.href = "/clauses";
+});
+
+// ---------- summarize the uploaded PDF and open the result page ----------
+summaryBtn.addEventListener("click", async () => {
+  summaryBtn.disabled = true;
+  setStatus("Summarizing your contract...");
+  try {
+    const res = await fetch(API + "/summarize", { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Summarization failed.");
+    sessionStorage.setItem("contractSummary", data.summary);
+    window.location.href = "/summary";
+  } catch (e) {
+    setStatus(e.message || "Summarization failed.", "err");
+    summaryBtn.disabled = false;
+  }
+});
