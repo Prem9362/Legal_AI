@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 import chromadb
+import fitz
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -13,6 +14,9 @@ from PyPDF2 import PdfReader
 # Load API key from backend/.env
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 load_dotenv(BACKEND_DIR / ".env")
+
+TESSERACT_LANG = os.getenv("TESSERACT_LANG", "eng")
+TESSDATA_DIR = os.getenv("TESSDATA_PREFIX") or None
 
 MODEL_NAME = "openai/gpt-oss-120b"
 client = chromadb.PersistentClient(
@@ -32,25 +36,46 @@ def get_llm():
 
 
 def index_pdf(pdf_bytes: bytes):
-    """Extract page-aware chunks and store them in ChromaDB."""
+    """Extract PDF text, OCR scanned pages, and store page-aware chunks."""
     global collection
     if not pdf_bytes:
         raise ValueError("The uploaded PDF is empty.")
 
     reader = PdfReader(io.BytesIO(pdf_bytes))
+    rendered_pdf = fitz.open(stream=pdf_bytes, filetype="pdf")
     splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
     chunks = []
     metadatas = []
     for page_number, page in enumerate(reader.pages, start=1):
         page_text = page.extract_text() or ""
         if not page_text.strip():
+            try:
+                rendered_page = rendered_pdf[page_number - 1]
+                ocr_options = {
+                    "language": TESSERACT_LANG,
+                    "dpi": 300,
+                    "full": True,
+                }
+                if TESSDATA_DIR:
+                    ocr_options["tessdata"] = TESSDATA_DIR
+                ocr_textpage = rendered_page.get_textpage_ocr(**ocr_options)
+                page_text = rendered_page.get_text(textpage=ocr_textpage)
+            except Exception as exc:
+                raise RuntimeError(
+                    "Tesseract OCR could not process this scanned page. Install "
+                    "Tesseract language data, or set TESSDATA_PREFIX in backend/.env."
+                ) from exc
+        if not page_text.strip():
             continue
         page_chunks = splitter.split_text(page_text)
         chunks.extend(page_chunks)
         metadatas.extend({"page": page_number} for _ in page_chunks)
+    rendered_pdf.close()
 
     if not chunks:
-        raise ValueError("No readable text found. Scanned PDFs need OCR.")
+        raise ValueError(
+            "No readable text found after OCR. Check the PDF image quality and OCR language."
+        )
 
     collection_name = "legal_contract_current"
     try:

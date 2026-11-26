@@ -191,8 +191,29 @@ def document_highlight(filename: str, page: int, quote: str):
             " ".join(words[:12]),
         ]
         highlighted = False
+        ocr_textpage = None
         for candidate in dict.fromkeys(value for value in candidates if value):
             matches = pdf_page.search_for(candidate, quads=True)
+            if not matches:
+                try:
+                    if ocr_textpage is None:
+                        ocr_textpage = pdf_page.get_textpage_ocr(
+                            language=pipeline.TESSERACT_LANG,
+                            dpi=300,
+                            full=True,
+                            tessdata=pipeline.TESSDATA_DIR,
+                        )
+                    matches = pdf_page.search_for(
+                        candidate,
+                        quads=True,
+                        textpage=ocr_textpage,
+                    )
+                except Exception as exc:
+                    raise HTTPException(
+                        status_code=503,
+                        detail="Tesseract OCR is needed to highlight scanned PDF text. "
+                        "Install it on the server and make sure its language data is available.",
+                    ) from exc
             if matches:
                 pdf_page.add_highlight_annot(matches)
                 highlighted = True

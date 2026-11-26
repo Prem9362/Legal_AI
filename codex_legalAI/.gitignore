@@ -1,6 +1,0 @@
-backend/.env
-__pycache__/
-*.pyc
-.venv/
-venv/
-backend/database/chroma_db/
