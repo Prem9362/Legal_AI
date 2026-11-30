@@ -8,7 +8,7 @@ fileA.addEventListener("change", () => { nameA.textContent = fileA.files.length 
 fileB.addEventListener("change", () => { nameB.textContent = fileB.files.length ? fileB.files[0].name : "No file selected"; });
 function sourceCard(clause, label) {
   const card = document.createElement("article"); card.className = "compare-source";
-  const title = document.createElement("strong"); title.textContent = label + " - page " + clause.page;
+  const title = document.createElement("strong"); title.textContent = (clause.clause_id ? clause.clause_id + " - " : "") + label + " - page " + clause.page;
   const text = document.createElement("p"); text.textContent = clause.text; card.append(title, text); return card;
 }
 function unmatched(target, list, label) {
