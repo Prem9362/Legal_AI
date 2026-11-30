@@ -2,6 +2,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.responses import FileResponse, Response
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from backend.services import document_pipeline as pipeline
 from backend.storage.postgres import get_uploaded_pdf, save_contract_flags, save_pdf_to_postgres
@@ -72,6 +73,24 @@ async def upload_pdf(file: UploadFile = File(...)):
     }
 
 
+@app.post("/api/compare")
+async def compare_documents(file_a: UploadFile = File(...), file_b: UploadFile = File(...)):
+    for upload in (file_a, file_b):
+        if not upload.filename or not upload.filename.lower().endswith(".pdf"):
+            raise HTTPException(status_code=400, detail="Both uploads must be PDF files.")
+    pdf_a, pdf_b = await file_a.read(), await file_b.read()
+    if not pdf_a or not pdf_b:
+        raise HTTPException(status_code=400, detail="Both PDFs must contain file data.")
+    try:
+        return await run_in_threadpool(
+            pipeline.compare_documents, pdf_a, pdf_b, file_a.filename, file_b.filename
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Document comparison failed: {exc}")
+
+
 @app.post("/api/ask")
 def ask(body: AskRequest):
     if not body.question.strip():
@@ -90,6 +109,11 @@ def summary_page():
 @app.get("/clauses")
 def clauses_page():
     return FileResponse(HTML_DIR / "clauses.html")
+
+
+@app.get("/compare")
+def compare_page():
+    return FileResponse(HTML_DIR / "compare.html")
 
 
 @app.post("/api/summarize")

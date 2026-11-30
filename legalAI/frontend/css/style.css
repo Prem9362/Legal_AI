@@ -319,3 +319,22 @@
   overflow-x: auto;
 }
 .flags-actions { margin-top: 24px; }
+
+
+/* ---------- document comparison page ---------- */
+.compare-layout { max-width: 1100px; margin: 28px auto; padding: 0 24px; }
+.compare-card { padding: 28px; }
+.compare-upload-grid, .compare-unmatched-grid, .compare-excerpts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.compare-upload { display: flex; flex-direction: column; gap: 8px; padding: 18px; border: 1px dashed #c5cbd8; border-radius: 10px; color: var(--muted); }
+.compare-upload strong { color: var(--ink); }
+.compare-upload input { max-width: 100%; font: inherit; }
+.compare-filename { overflow-wrap: anywhere; color: var(--accent); font-size: 13px; }
+#compareBtn { margin-top: 16px; }
+.compare-results { margin-top: 28px; }
+.comparison-card { margin-top: 14px; padding: 18px; border: 1px solid var(--line); border-radius: 10px; }
+.comparison-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.comparison-title h4 { margin: 0; }
+.compare-source { min-width: 0; padding: 13px; border: 1px solid var(--line); border-left: 3px solid var(--gold); border-radius: 8px; background: #fafbfc; }
+.compare-source p { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.compare-unmatched-grid { margin-top: 28px; align-items: start; }
+@media (max-width: 700px) { .compare-upload-grid, .compare-unmatched-grid, .compare-excerpts { grid-template-columns: 1fr; } }

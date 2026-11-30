@@ -1,0 +1,44 @@
+const form = document.getElementById("compareForm");
+const fileA = document.getElementById("fileA"), fileB = document.getElementById("fileB");
+const nameA = document.getElementById("nameA"), nameB = document.getElementById("nameB");
+const button = document.getElementById("compareBtn"), statusEl = document.getElementById("compareStatus");
+const results = document.getElementById("compareResults"), matchedList = document.getElementById("matchedList");
+const onlyA = document.getElementById("onlyA"), onlyB = document.getElementById("onlyB");
+fileA.addEventListener("change", () => { nameA.textContent = fileA.files.length ? fileA.files[0].name : "No file selected"; });
+fileB.addEventListener("change", () => { nameB.textContent = fileB.files.length ? fileB.files[0].name : "No file selected"; });
+function sourceCard(clause, label) {
+  const card = document.createElement("article"); card.className = "compare-source";
+  const title = document.createElement("strong"); title.textContent = label + " - page " + clause.page;
+  const text = document.createElement("p"); text.textContent = clause.text; card.append(title, text); return card;
+}
+function unmatched(target, list, label) {
+  if (!list.length) { const note = document.createElement("p"); note.textContent = "No unmatched sections found."; target.appendChild(note); return; }
+  list.forEach((item) => target.appendChild(sourceCard(item, label)));
+}
+form.addEventListener("submit", async (event) => {
+  event.preventDefault(); if (!fileA.files[0] || !fileB.files[0]) return;
+  button.disabled = true; statusEl.textContent = "Reading and comparing both PDFs. Scanned pages may take longer...";
+  statusEl.className = "status"; results.hidden = true;
+  matchedList.replaceChildren(); onlyA.replaceChildren(); onlyB.replaceChildren();
+  const body = new FormData(); body.append("file_a", fileA.files[0]); body.append("file_b", fileB.files[0]);
+  try {
+    const response = await fetch("/api/compare", {method: "POST", body});
+    const data = await response.json(); if (!response.ok) throw new Error(data.detail || "Comparison failed.");
+    (data.comparisons || []).forEach((item) => {
+      const card = document.createElement("article"); card.className = "comparison-card";
+      const row = document.createElement("div"); row.className = "comparison-title";
+      const title = document.createElement("h4"); title.textContent = item.topic || "Related section";
+      const badge = document.createElement("span"); badge.className = "severity"; badge.textContent = item.status || "Compared"; row.append(title, badge);
+      const explanation = document.createElement("p"); explanation.textContent = item.difference || "Review both excerpts.";
+      const excerpts = document.createElement("div"); excerpts.className = "compare-excerpts";
+      excerpts.append(sourceCard(item.document_a, data.filename_a || "Document A"), sourceCard(item.document_b, data.filename_b || "Document B"));
+      card.append(row, explanation, excerpts); matchedList.appendChild(card);
+    });
+    if (!(data.comparisons || []).length) { const note = document.createElement("p"); note.textContent = "No related sections were matched."; matchedList.appendChild(note); }
+    unmatched(onlyA, data.only_in_a || [], data.filename_a || "Document A");
+    unmatched(onlyB, data.only_in_b || [], data.filename_b || "Document B");
+    results.hidden = false; statusEl.textContent = "Comparison complete. Documents were processed in memory, not saved in ChromaDB.";
+    statusEl.className = "status ok";
+  } catch (error) { statusEl.textContent = error.message || "Comparison failed."; statusEl.className = "status err"; }
+  finally { button.disabled = false; }
+});

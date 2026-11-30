@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compare Documents</title>
+<link rel="stylesheet" href="/css/style.css"></head><body>
+<header class="nav"><div class="brand"><span class="logo">§</span> Contract Assistant</div><span class="tag">Document comparison</span></header>
+<main class="compare-layout"><section class="card compare-card">
+<h2>Compare two contracts</h2>
+<p class="muted">Upload two PDFs to find related sections, changes, and sections found in only one document. Scanned pages are read with OCR.</p>
+<form id="compareForm"><div class="compare-upload-grid">
+<label class="compare-upload"><strong>Document A</strong><span>Choose the first PDF</span><input type="file" id="fileA" accept=".pdf,application/pdf" required><span class="compare-filename" id="nameA">No file selected</span></label>
+<label class="compare-upload"><strong>Document B</strong><span>Choose the second PDF</span><input type="file" id="fileB" accept=".pdf,application/pdf" required><span class="compare-filename" id="nameB">No file selected</span></label>
+</div><button class="btn" id="compareBtn" type="submit">Compare documents</button></form>
+<p class="status" id="compareStatus">Comparison is temporary; documents are not added to ChromaDB.</p>
+<section id="compareResults" class="compare-results" hidden><h3>Related sections</h3><div id="matchedList"></div>
+<div class="compare-unmatched-grid"><section><h3>Only in Document A</h3><div id="onlyA"></div></section><section><h3>Only in Document B</h3><div id="onlyB"></div></section></div></section>
+<div class="summary-actions"><a class="btn" href="/">Back to contract chat</a></div></section></main>
+<script src="/js/compare.js"></script></body></html>
