@@ -685,11 +685,9 @@ def compare_documents(pdf_a, pdf_b, name_a, name_b):
     for left, right in matched:
         same = _normalized_contract_text(left["text"]) == _normalized_contract_text(right["text"])
         if same:
-            status = "Unchanged"
-            difference = "No text change detected."
-        else:
-            status = "Modified"
-            difference = _explain_clause_difference(left, right)
+            continue
+        status = "Modified"
+        difference = _explain_clause_difference(left, right)
         comparisons.append({
             "clause_id": left["clause_id"],
             "topic": left["heading"] or right["heading"] or left["clause_id"],

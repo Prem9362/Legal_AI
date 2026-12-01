@@ -34,7 +34,7 @@ form.addEventListener("submit", async (event) => {
       excerpts.append(sourceCard(item.document_a, data.filename_a || "Document A"), sourceCard(item.document_b, data.filename_b || "Document B"));
       card.append(row, explanation, excerpts); matchedList.appendChild(card);
     });
-    if (!(data.comparisons || []).length) { const note = document.createElement("p"); note.textContent = "No related sections were matched."; matchedList.appendChild(note); }
+    if (!(data.comparisons || []).length) { const note = document.createElement("p"); note.textContent = "No changed matched sections were found."; matchedList.appendChild(note); }
     unmatched(onlyA, data.only_in_a || [], data.filename_a || "Document A");
     unmatched(onlyB, data.only_in_b || [], data.filename_b || "Document B");
     results.hidden = false; statusEl.textContent = "Comparison complete. Documents were processed in memory, not saved in ChromaDB.";
