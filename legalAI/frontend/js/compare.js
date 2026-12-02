@@ -3,6 +3,7 @@ const fileA = document.getElementById("fileA"), fileB = document.getElementById(
 const nameA = document.getElementById("nameA"), nameB = document.getElementById("nameB");
 const button = document.getElementById("compareBtn"), statusEl = document.getElementById("compareStatus");
 const results = document.getElementById("compareResults"), matchedList = document.getElementById("matchedList");
+const changeSummary = document.getElementById("changeSummary");
 const onlyA = document.getElementById("onlyA"), onlyB = document.getElementById("onlyB");
 fileA.addEventListener("change", () => { nameA.textContent = fileA.files.length ? fileA.files[0].name : "No file selected"; });
 fileB.addEventListener("change", () => { nameB.textContent = fileB.files.length ? fileB.files[0].name : "No file selected"; });
@@ -24,6 +25,10 @@ form.addEventListener("submit", async (event) => {
   try {
     const response = await fetch("/api/compare", {method: "POST", body});
     const data = await response.json(); if (!response.ok) throw new Error(data.detail || "Comparison failed.");
+    const modifiedCount = (data.comparisons || []).length;
+    const addedCount = (data.only_in_b || []).length;
+    const removedCount = (data.only_in_a || []).length;
+    changeSummary.textContent = modifiedCount + " modified, " + addedCount + " added to Document B, " + removedCount + " removed from Document B.";
     (data.comparisons || []).forEach((item) => {
       const card = document.createElement("article"); card.className = "comparison-card";
       const row = document.createElement("div"); row.className = "comparison-title";
@@ -34,7 +39,7 @@ form.addEventListener("submit", async (event) => {
       excerpts.append(sourceCard(item.document_a, data.filename_a || "Document A"), sourceCard(item.document_b, data.filename_b || "Document B"));
       card.append(row, explanation, excerpts); matchedList.appendChild(card);
     });
-    if (!(data.comparisons || []).length) { const note = document.createElement("p"); note.textContent = "No changed matched sections were found."; matchedList.appendChild(note); }
+    if (!(data.comparisons || []).length) { const note = document.createElement("p"); note.textContent = "No modified clauses were found; additions or removals, if any, are listed below."; matchedList.appendChild(note); }
     unmatched(onlyA, data.only_in_a || [], data.filename_a || "Document A");
     unmatched(onlyB, data.only_in_b || [], data.filename_b || "Document B");
     results.hidden = false; statusEl.textContent = "Comparison complete. Documents were processed in memory, not saved in ChromaDB.";
