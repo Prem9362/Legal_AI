@@ -10,7 +10,15 @@ fileB.addEventListener("change", () => { nameB.textContent = fileB.files.length 
 function sourceCard(clause, label) {
   const card = document.createElement("article"); card.className = "compare-source";
   const title = document.createElement("strong"); title.textContent = (clause.clause_id ? clause.clause_id + " - " : "") + label + " - page " + clause.page;
-  const text = document.createElement("p"); text.textContent = clause.text; card.append(title, text); return card;
+  const text = document.createElement("p"); text.textContent = clause.text; card.append(title, text);
+  if (clause.possible_ocr_issue) {
+    const badge = document.createElement("span"); badge.className = "severity ocr-warning";
+    badge.textContent = "Possible OCR issue"; card.appendChild(badge);
+    const note = document.createElement("p"); note.className = "ocr-warning-note";
+    note.textContent = "OCR confidence is low or unavailable. Check this text on the source PDF page.";
+    card.appendChild(note);
+  }
+  return card;
 }
 function unmatched(target, list, label) {
   if (!list.length) { const note = document.createElement("p"); note.textContent = "No unmatched sections found."; target.appendChild(note); return; }
@@ -25,15 +33,20 @@ form.addEventListener("submit", async (event) => {
   try {
     const response = await fetch("/api/compare", {method: "POST", body});
     const data = await response.json(); if (!response.ok) throw new Error(data.detail || "Comparison failed.");
-    const modifiedCount = (data.comparisons || []).length;
-    const addedCount = (data.only_in_b || []).length;
-    const removedCount = (data.only_in_a || []).length;
-    changeSummary.textContent = modifiedCount + " modified, " + addedCount + " added to Document B, " + removedCount + " removed from Document B.";
+    const comparisonRows = data.comparisons || [];
+    const addedRows = data.only_in_b || [];
+    const removedRows = data.only_in_a || [];
+    const possibleOcrCount = comparisonRows.filter((item) => item.status === "Possible OCR issue").length
+      + addedRows.filter((item) => item.possible_ocr_issue).length
+      + removedRows.filter((item) => item.possible_ocr_issue).length;
+    const modifiedCount = comparisonRows.length - comparisonRows.filter((item) => item.status === "Possible OCR issue").length;
+    changeSummary.textContent = modifiedCount + " modified, " + possibleOcrCount + " possible OCR issues, "
+      + addedRows.length + " added to Document B, " + removedRows.length + " removed from Document B.";
     (data.comparisons || []).forEach((item) => {
       const card = document.createElement("article"); card.className = "comparison-card";
       const row = document.createElement("div"); row.className = "comparison-title";
       const title = document.createElement("h4"); title.textContent = item.topic || "Related section";
-      const badge = document.createElement("span"); badge.className = "severity"; badge.textContent = item.status || "Compared"; row.append(title, badge);
+      const badge = document.createElement("span"); badge.className = item.status === "Possible OCR issue" ? "severity ocr-warning" : "severity"; badge.textContent = item.status || "Compared"; row.append(title, badge);
       const explanation = document.createElement("p"); explanation.textContent = item.difference || "Review both excerpts.";
       const excerpts = document.createElement("div"); excerpts.className = "compare-excerpts";
       excerpts.append(sourceCard(item.document_a, data.filename_a || "Document A"), sourceCard(item.document_b, data.filename_b || "Document B"));

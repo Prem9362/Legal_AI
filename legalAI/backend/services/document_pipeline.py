@@ -418,7 +418,7 @@ def analyze_issues(perspective: str):
 
 
 def _ocr_comparison_lines(page, page_number):
-    """OCR a scanned page and discard low-confidence words when Tesseract is callable."""
+    """OCR a scanned page, retaining confidence to flag uncertain comparisons."""
     import csv
     import shutil
     import subprocess
@@ -448,25 +448,33 @@ def _ocr_comparison_lines(page, page_number):
                 delimiter="\t",
             )
             grouped = {}
-            confidences = {}
+            line_confidences = {}
+            word_confidences = []
             for row in rows:
                 word = (row.get("text") or "").strip()
                 try:
                     confidence = float(row.get("conf", "-1"))
                 except (TypeError, ValueError):
                     continue
-                if not word or confidence < 50:
+                if not word or confidence < 0:
+                    continue
+                word_confidences.append(confidence)
+                if confidence < 50:
                     continue
                 key = (row.get("block_num"), row.get("par_num"), row.get("line_num"))
                 grouped.setdefault(key, []).append(word)
-                confidences.setdefault(key, []).append(confidence)
+                line_confidences.setdefault(key, []).append(confidence)
+
             lines = [
                 " ".join(words)
                 for key, words in grouped.items()
-                if confidences.get(key) and sum(confidences[key]) / len(confidences[key]) >= 50
+                if line_confidences.get(key)
+                and sum(line_confidences[key]) / len(line_confidences[key]) >= 50
             ]
             if lines:
-                return lines
+                mean_confidence = sum(word_confidences) / len(word_confidences)
+                low_ratio = sum(score < 70 for score in word_confidences) / len(word_confidences)
+                return lines, mean_confidence, low_ratio
         except (OSError, subprocess.SubprocessError, UnicodeError):
             pass
 
@@ -475,7 +483,8 @@ def _ocr_comparison_lines(page, page_number):
         if TESSDATA_DIR:
             options["tessdata"] = TESSDATA_DIR
         textpage = page.get_textpage_ocr(**options)
-        return page.get_text(textpage=textpage).splitlines()
+        # PyMuPDF exposes OCR text but not per-word confidence.
+        return page.get_text(textpage=textpage).splitlines(), None, None
     except Exception as exc:
         raise RuntimeError(
             f"Tesseract could not read page {page_number}. Check its installation and language data."
@@ -506,7 +515,7 @@ def _comparison_sections(pdf_bytes):
     sections = {}
     current_id = None
 
-    def add_text(section_id, page_number, text, heading):
+    def add_text(section_id, page_number, text, heading, ocr_used=False, ocr_confidence=None, ocr_low_ratio=None):
         text = text.strip()
         if not text:
             return
@@ -516,8 +525,34 @@ def _comparison_sections(pdf_bytes):
                 "page": page_number,
                 "heading": heading.strip()[:100],
                 "text": text,
+                "ocr_used": ocr_used,
+                "ocr_confidence": ocr_confidence,
+                "ocr_low_ratio": ocr_low_ratio,
+                "possible_ocr_issue": ocr_used and (
+                    ocr_confidence is None
+                    or ocr_confidence < 70
+                    or (ocr_low_ratio is not None and ocr_low_ratio > 0.20)
+                ),
             }
         else:
+            if ocr_used:
+                sections[section_id]["ocr_used"] = True
+                if (
+                    ocr_confidence is None
+                    or ocr_confidence < 70
+                    or (ocr_low_ratio is not None and ocr_low_ratio > 0.20)
+                ):
+                    sections[section_id]["possible_ocr_issue"] = True
+                previous = sections[section_id].get("ocr_confidence")
+                if ocr_confidence is not None:
+                    sections[section_id]["ocr_confidence"] = (
+                        ocr_confidence if previous is None else min(previous, ocr_confidence)
+                    )
+                if ocr_low_ratio is not None:
+                    previous_ratio = sections[section_id].get("ocr_low_ratio")
+                    sections[section_id]["ocr_low_ratio"] = (
+                        ocr_low_ratio if previous_ratio is None else max(previous_ratio, ocr_low_ratio)
+                    )
             sections[section_id]["text"] = (
                 sections[section_id]["text"] + " " + text
             ).strip()
@@ -526,10 +561,13 @@ def _comparison_sections(pdf_bytes):
         for page_number, page in enumerate(document, start=1):
             current_id = None
             selectable_text = page.get_text() or ""
-            if selectable_text.strip():
+            ocr_used = not bool(selectable_text.strip())
+            ocr_confidence = None
+            ocr_low_ratio = None
+            if not ocr_used:
                 lines = selectable_text.splitlines()
             else:
-                lines = _ocr_comparison_lines(page, page_number)
+                lines, ocr_confidence, ocr_low_ratio = _ocr_comparison_lines(page, page_number)
 
             body_lines = []
             for raw_line in lines:
@@ -547,14 +585,14 @@ def _comparison_sections(pdf_bytes):
                     section_id = "CLAUSE:" + clause_match.group(1).replace(",", ".").rstrip(".")
                     current_id = section_id
                     remainder = clause_match.group(2).strip()
-                    add_text(section_id, page_number, remainder, remainder or section_id.split(":", 1)[1])
+                    add_text(section_id, page_number, remainder, remainder or section_id.split(":", 1)[1], ocr_used, ocr_confidence, ocr_low_ratio)
                     continue
 
                 table_match = re.match(r"^(P[1-9])\s*(?:[|:-]\s*)?(.*)$", line, re.I)
                 if table_match and (table_match.group(2).strip() or line.strip().upper() in {"P1", "P2", "P3", "P4"}):
                     section_id = "TABLE:" + table_match.group(1).upper()
                     current_id = section_id
-                    add_text(section_id, page_number, table_match.group(2), section_id.split(":", 1)[1])
+                    add_text(section_id, page_number, table_match.group(2), section_id.split(":", 1)[1], ocr_used, ocr_confidence, ocr_low_ratio)
                     continue
 
                 field_match = re.match(
@@ -564,7 +602,7 @@ def _comparison_sections(pdf_bytes):
                     label = re.sub(r"\s+", " ", field_match.group(1)).strip().lower()
                     section_id = "FIELD:" + label
                     current_id = section_id
-                    add_text(section_id, page_number, field_match.group(2), field_match.group(1))
+                    add_text(section_id, page_number, field_match.group(2), field_match.group(1), ocr_used, ocr_confidence, ocr_low_ratio)
                     continue
 
                 # A top-level heading ends the previous numbered clause.
@@ -574,13 +612,13 @@ def _comparison_sections(pdf_bytes):
                     continue
 
                 if current_id:
-                    add_text(current_id, page_number, line, current_id.split(":", 1)[-1])
+                    add_text(current_id, page_number, line, current_id.split(":", 1)[-1], ocr_used, ocr_confidence, ocr_low_ratio)
                 else:
                     body_lines.append(line)
 
             if body_lines:
                 section_id = f"PAGE:{page_number}:BODY"
-                add_text(section_id, page_number, " ".join(body_lines), "Page text")
+                add_text(section_id, page_number, " ".join(body_lines), "Page text", ocr_used, ocr_confidence, ocr_low_ratio)
 
     finally:
         document.close()
@@ -686,8 +724,14 @@ def compare_documents(pdf_a, pdf_b, name_a, name_b):
         same = _normalized_contract_text(left["text"]) == _normalized_contract_text(right["text"])
         if same:
             continue
-        status = "Modified"
+        ocr_uncertain = left.get("possible_ocr_issue", False) or right.get("possible_ocr_issue", False)
+        status = "Possible OCR issue" if ocr_uncertain else "Modified"
         difference = _explain_clause_difference(left, right)
+        if ocr_uncertain:
+            difference = (
+                "OCR confidence is low or unavailable. Verify both source pages before "
+                "treating this as a definite change. " + difference
+            )
         comparisons.append({
             "clause_id": left["clause_id"],
             "topic": left["heading"] or right["heading"] or left["clause_id"],

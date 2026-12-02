@@ -338,3 +338,14 @@
 .compare-source p { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .compare-unmatched-grid { margin-top: 28px; align-items: start; }
 @media (max-width: 700px) { .compare-upload-grid, .compare-unmatched-grid, .compare-excerpts { grid-template-columns: 1fr; } }
+
+.ocr-warning {
+  background: #fff3cd;
+  color: #7a4b00;
+  border: 1px solid #f2d675;
+}
+.ocr-warning-note {
+  color: #7a4b00;
+  font-size: 13px;
+  margin: 6px 0 0;
+}
