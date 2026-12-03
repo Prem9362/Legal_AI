@@ -16,6 +16,10 @@ app = FastAPI(title="Legal AI Contract Chatbot")
 app.state.current_filename = None
 app.state.current_pdf_saved = False
 
+MAX_PDF_SIZE_BYTES = 20 * 1000 * 1000
+MAX_PDF_SIZE_MB = 20
+MAX_PDF_PAGES = 100
+
 
 class AskRequest(BaseModel):
     question: str
@@ -28,6 +32,33 @@ class ClauseRequest(BaseModel):
 
 class FlagRequest(BaseModel):
     perspective: str
+
+
+async def read_and_validate_pdf(upload: UploadFile):
+    filename = upload.filename or "Uploaded PDF"
+    if not upload.filename or not upload.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail=f"{filename} must be a PDF file.")
+
+    pdf_bytes = await upload.read(MAX_PDF_SIZE_BYTES + 1)
+    if len(pdf_bytes) > MAX_PDF_SIZE_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"{filename} is larger than {MAX_PDF_SIZE_MB} MB. Choose a smaller PDF.",
+        )
+    if not pdf_bytes:
+        raise HTTPException(status_code=400, detail=f"{filename} is empty.")
+
+    try:
+        page_count = pipeline.get_pdf_page_count(pdf_bytes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if page_count > MAX_PDF_PAGES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"{filename} has {page_count} pages. The limit is {MAX_PDF_PAGES} pages per PDF.",
+        )
+    return pdf_bytes
 
 
 @app.get("/")
@@ -47,12 +78,7 @@ def js_file(filename: str):
 
 @app.post("/api/upload")
 async def upload_pdf(file: UploadFile = File(...)):
-    if not file.filename or not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="Please upload a PDF file.")
-
-    pdf_bytes = await file.read()
-    if not pdf_bytes:
-        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    pdf_bytes = await read_and_validate_pdf(file)
 
     try:
         chunks = pipeline.index_pdf(pdf_bytes)
@@ -75,12 +101,8 @@ async def upload_pdf(file: UploadFile = File(...)):
 
 @app.post("/api/compare")
 async def compare_documents(file_a: UploadFile = File(...), file_b: UploadFile = File(...)):
-    for upload in (file_a, file_b):
-        if not upload.filename or not upload.filename.lower().endswith(".pdf"):
-            raise HTTPException(status_code=400, detail="Both uploads must be PDF files.")
-    pdf_a, pdf_b = await file_a.read(), await file_b.read()
-    if not pdf_a or not pdf_b:
-        raise HTTPException(status_code=400, detail="Both PDFs must contain file data.")
+    pdf_a = await read_and_validate_pdf(file_a)
+    pdf_b = await read_and_validate_pdf(file_b)
     try:
         return await run_in_threadpool(
             pipeline.compare_documents, pdf_a, pdf_b, file_a.filename, file_b.filename

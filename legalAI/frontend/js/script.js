@@ -44,10 +44,16 @@
     }
 
 
+    const MAX_PDF_SIZE_BYTES = 20 * 1000 * 1000;
+
     /* ---------- upload PDF  ->  POST /api/upload ---------- */
     uploadBtn.addEventListener("click", async () => {
       const file = fileInput.files[0];
       if (!file) { setStatus("Choose a PDF first.", "err"); return; }
+      if (file.size > MAX_PDF_SIZE_BYTES) {
+        setStatus("This PDF is larger than 20 MB. Choose a smaller PDF.", "err");
+        return;
+      }
 
       const formData = new FormData();
       formData.append("file", file);            // "file" matches main.py

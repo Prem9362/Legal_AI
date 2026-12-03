@@ -35,6 +35,26 @@ def get_llm():
     return llm
 
 
+def get_pdf_page_count(pdf_bytes: bytes) -> int:
+    """Return the page count, rejecting unreadable or password-protected PDFs."""
+    if not pdf_bytes:
+        raise ValueError("The uploaded PDF is empty.")
+    try:
+        document = fitz.open(stream=pdf_bytes, filetype="pdf")
+    except Exception as exc:
+        raise ValueError("This file is not a readable PDF. Please choose a valid PDF.") from exc
+
+    try:
+        if document.needs_pass:
+            raise ValueError("Password-protected PDFs are not supported. Upload an unlocked PDF.")
+        page_count = len(document)
+        if page_count == 0:
+            raise ValueError("This PDF has no pages.")
+        return page_count
+    finally:
+        document.close()
+
+
 def index_pdf(pdf_bytes: bytes):
     """Extract PDF text, OCR scanned pages, and store page-aware chunks."""
     global collection

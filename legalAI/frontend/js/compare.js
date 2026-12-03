@@ -5,6 +5,7 @@ const button = document.getElementById("compareBtn"), statusEl = document.getEle
 const results = document.getElementById("compareResults"), matchedList = document.getElementById("matchedList");
 const changeSummary = document.getElementById("changeSummary");
 const onlyA = document.getElementById("onlyA"), onlyB = document.getElementById("onlyB");
+const MAX_PDF_SIZE_BYTES = 20 * 1000 * 1000;
 fileA.addEventListener("change", () => { nameA.textContent = fileA.files.length ? fileA.files[0].name : "No file selected"; });
 fileB.addEventListener("change", () => { nameB.textContent = fileB.files.length ? fileB.files[0].name : "No file selected"; });
 function sourceCard(clause, label) {
@@ -26,6 +27,12 @@ function unmatched(target, list, label) {
 }
 form.addEventListener("submit", async (event) => {
   event.preventDefault(); if (!fileA.files[0] || !fileB.files[0]) return;
+  const oversized = [fileA.files[0], fileB.files[0]].find((file) => file.size > MAX_PDF_SIZE_BYTES);
+  if (oversized) {
+    statusEl.textContent = oversized.name + " is larger than 20 MB. Choose a smaller PDF.";
+    statusEl.className = "status err";
+    return;
+  }
   button.disabled = true; statusEl.textContent = "Reading and comparing both PDFs. Scanned pages may take longer...";
   statusEl.className = "status"; results.hidden = true;
   matchedList.replaceChildren(); onlyA.replaceChildren(); onlyB.replaceChildren();
