@@ -5,7 +5,7 @@ from fastapi.responses import FileResponse
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 FRONTEND_DIR = BACKEND_DIR.parent / "frontend"
-HTML_DIR = FRONTEND_DIR / "pages"
+PAGES_DIR = FRONTEND_DIR / "pages"
 CSS_DIR = FRONTEND_DIR / "assets" / "css"
 JS_DIR = FRONTEND_DIR / "assets" / "js"
 
@@ -14,7 +14,7 @@ router = APIRouter()
 
 @router.get("/")
 def home():
-    return FileResponse(HTML_DIR / "index.html")
+    return FileResponse(PAGES_DIR / "upload" / "index.html")
 
 
 @router.get("/css/{filename}")
@@ -29,20 +29,21 @@ def js_file(filename: str):
 
 @router.get("/summary")
 def summary_page():
-    return FileResponse(HTML_DIR / "summary.html")
+    return FileResponse(PAGES_DIR / "summary" / "index.html")
 
 
 @router.get("/clauses")
 def clauses_page():
-    return FileResponse(HTML_DIR / "clauses.html")
+    return FileResponse(PAGES_DIR / "clause-library" / "index.html")
 
 
 @router.get("/compare")
 def compare_page():
-    return FileResponse(HTML_DIR / "compare.html")
+    return FileResponse(PAGES_DIR / "compare-versions" / "index.html")
 
 
 @router.get("/flags")
 def flags_page():
-    return FileResponse(HTML_DIR / "flags.html")
+    return FileResponse(PAGES_DIR / "issue-flags" / "index.html")
+
 
