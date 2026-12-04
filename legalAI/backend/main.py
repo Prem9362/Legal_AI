@@ -1,17 +1,17 @@
 
-from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import Response
-from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from backend.services import document_pipeline as pipeline
 from backend.storage.postgres import get_uploaded_pdf, save_contract_flags
 from backend.api.routes.pages import router as pages_router
 from backend.api.routes.chatbot import router as chatbot_router
-from backend.api.pdf_upload import read_and_validate_pdf
+from backend.api.routes.compare import router as compare_router
 
 app = FastAPI(title="Legal AI Contract Chatbot")
 app.include_router(pages_router)
 app.include_router(chatbot_router)
+app.include_router(compare_router)
 app.state.current_filename = None
 app.state.current_pdf_saved = False
 
@@ -22,20 +22,6 @@ class ClauseRequest(BaseModel):
 
 class FlagRequest(BaseModel):
     perspective: str
-
-
-@app.post("/api/compare")
-async def compare_documents(file_a: UploadFile = File(...), file_b: UploadFile = File(...)):
-    pdf_a = await read_and_validate_pdf(file_a)
-    pdf_b = await read_and_validate_pdf(file_b)
-    try:
-        return await run_in_threadpool(
-            pipeline.compare_documents, pdf_a, pdf_b, file_a.filename, file_b.filename
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Document comparison failed: {exc}")
 
 
 @app.post("/api/summarize")
@@ -178,6 +164,7 @@ def document_highlight(filename: str, page: int, quote: str):
         media_type="application/pdf",
         headers={"Content-Disposition": "inline"},
     )
+
 
 
 
