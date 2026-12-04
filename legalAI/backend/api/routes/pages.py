@@ -5,9 +5,9 @@ from fastapi.responses import FileResponse
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 FRONTEND_DIR = BACKEND_DIR.parent / "frontend"
-HTML_DIR = FRONTEND_DIR / "html"
-CSS_DIR = FRONTEND_DIR / "css"
-JS_DIR = FRONTEND_DIR / "js"
+HTML_DIR = FRONTEND_DIR / "pages"
+CSS_DIR = FRONTEND_DIR / "assets" / "css"
+JS_DIR = FRONTEND_DIR / "assets" / "js"
 
 router = APIRouter()
 
@@ -45,3 +45,4 @@ def compare_page():
 @router.get("/flags")
 def flags_page():
     return FileResponse(HTML_DIR / "flags.html")
+
