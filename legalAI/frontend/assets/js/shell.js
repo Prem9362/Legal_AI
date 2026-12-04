@@ -16,7 +16,7 @@ if (main) {
   sidebar.className = "app-sidebar";
   const brand = document.createElement("div");
   brand.className = "app-brand";
-  brand.innerHTML = "<strong>LexAssist</strong><span>Contract intelligence</span>";
+  brand.innerHTML = "<strong>Legal AI Assistant</strong><span>Contract intelligence</span>";
   const nav = document.createElement("nav");
   nav.className = "app-nav";
   for (const [label, href] of appPages) {
@@ -36,4 +36,5 @@ if (main) {
   shell.append(sidebar, content);
   content.append(main);
 }
+
 

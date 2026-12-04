@@ -1,4 +1,4 @@
-# Legal AI Contract Assistant
+# Legal AI Assistant
 
 A FastAPI application for uploading contract PDFs, asking questions with RAG, summarizing contracts, finding clauses, flagging possible issues, and comparing document versions.
 
@@ -63,3 +63,5 @@ PDF uploads are limited to 20 MB and 100 pages. The pipeline extracts selectable
 ChromaDB stores searchable text chunks for RAG. PostgreSQL stores uploaded PDF bytes and issue review results when configured. Chat questions include the last five user/assistant exchanges as follow-up context.
 
 The project does not yet include login authentication.
+
+

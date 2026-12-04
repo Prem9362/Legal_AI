@@ -43,3 +43,4 @@ async function loadDashboard() {
   }
 }
 loadDashboard();
+
