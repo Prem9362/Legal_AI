@@ -27,6 +27,15 @@ def js_file(filename: str):
     return FileResponse(JS_DIR / filename)
 
 
+@router.get("/dashboard")
+def dashboard_page():
+    return FileResponse(PAGES_DIR / "dashboard" / "index.html")
+
+
+@router.get("/documents")
+def documents_page():
+    return FileResponse(PAGES_DIR / "documents" / "index.html")
+
 @router.get("/summary")
 def summary_page():
     return FileResponse(PAGES_DIR / "summary" / "index.html")
@@ -45,5 +54,7 @@ def compare_page():
 @router.get("/flags")
 def flags_page():
     return FileResponse(PAGES_DIR / "issue-flags" / "index.html")
+
+
 
 

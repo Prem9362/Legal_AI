@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard | Contract Assistant</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header class="nav"><div class="brand"><span class="logo">§</span> Contract Assistant</div><a class="btn" href="/">Upload a contract</a></header>
+  <main class="summary-layout">
+    <section class="card summary-card">
+      <h1>Dashboard</h1><p class="muted">Overview of your saved contract documents.</p>
+      <h2>Documents saved</h2><p id="documentCount" class="summary-content">Loading…</p>
+      <h2>Recent uploads</h2><div id="recentDocuments" class="summary-content">Loading…</div>
+      <a class="btn feature-link" href="/documents">View documents</a><p id="dashboardStatus" class="status"></p>
+    </section>
+  </main>
+  <script src="/js/dashboard.js"></script>
+</body>
+</html>

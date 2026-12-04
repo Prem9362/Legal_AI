@@ -104,3 +104,43 @@ def get_uploaded_pdf(filename: str):
         row = cursor.fetchone()
         cursor.close()
     return row[0] if row else None
+def list_uploaded_documents(limit: int = 100):
+    """Return saved document names and upload dates, or None when PostgreSQL is unset."""
+    database_url = os.getenv("DATABASE_URL")
+    if not database_url:
+        return None
+
+    url = urlparse(database_url)
+    with pg8000.connect(
+        user=unquote(url.username),
+        password=unquote(url.password),
+        host=url.hostname,
+        port=url.port or 5432,
+        database=url.path.lstrip("/"),
+    ) as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS uploaded_documents (
+                id SERIAL PRIMARY KEY,
+                filename TEXT NOT NULL,
+                file_data BYTEA NOT NULL,
+                uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        conn.commit()
+        cursor.execute("SELECT COUNT(*) FROM uploaded_documents")
+        count = cursor.fetchone()[0]
+        cursor.execute(
+            "SELECT filename, uploaded_at FROM uploaded_documents ORDER BY id DESC LIMIT %s",
+            (limit,),
+        )
+        rows = cursor.fetchall()
+        cursor.close()
+
+    documents = [
+        {"filename": row[0], "uploaded_at": row[1].isoformat() if row[1] else None}
+        for row in rows
+    ]
+    return {"count": count, "documents": documents}

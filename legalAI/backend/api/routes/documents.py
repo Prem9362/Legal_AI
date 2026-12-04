@@ -2,9 +2,21 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 
 from backend.services import document_pipeline as pipeline
-from backend.storage.postgres import get_uploaded_pdf
+from backend.storage.postgres import get_uploaded_pdf, list_uploaded_documents
 
 router = APIRouter()
+
+@router.get("/api/documents")
+def list_documents():
+    try:
+        result = list_uploaded_documents()
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Could not load documents: {exc}")
+    if result is None:
+        return {"configured": False, "count": 0, "documents": []}
+    return {"configured": True, **result}
+
+
 
 
 @router.get("/api/document-file")
@@ -102,3 +114,5 @@ def document_highlight(filename: str, page: int, quote: str):
         media_type="application/pdf",
         headers={"Content-Disposition": "inline"},
     )
+
+
