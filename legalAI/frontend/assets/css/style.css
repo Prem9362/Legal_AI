@@ -44,7 +44,7 @@
       width: 32px;
       height: 32px;
       border-radius: 8px;
-      background: var(--accent);
+      background: #2D4F9A;
       color: #fff;
       font-size: 18px;
     }
@@ -103,7 +103,7 @@
     }
 
     .btn {
-      background: var(--accent);
+      background: #2D4F9A;
       color: #fff;
       border: 0;
       border-radius: 10px;
@@ -113,7 +113,7 @@
       cursor: pointer;
       transition: 0.15s;
     }
-    .btn:hover:not(:disabled) { background: #162c57; }
+    .btn:hover:not(:disabled) { background: #24427F; }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
     #uploadBtn { width: 100%; margin-top: 14px; }
 
@@ -352,13 +352,13 @@
 
 /* ---------- application sidebar and dashboard ---------- */
 .app-shell { min-height: 100vh; display: grid; grid-template-columns: 232px minmax(0, 1fr); }
-.app-sidebar { display: flex; flex-direction: column; gap: 24px; padding: 24px 16px; background: #101d36; color: #e8edf6; }
+.app-sidebar { display: flex; flex-direction: column; gap: 24px; padding: 24px 16px; background: #FFFFFF; color: #14213D; border-right: 1px solid #E3E6EC; }
 .app-brand { display: flex; flex-direction: column; padding: 0 12px; line-height: 1.25; }
-.app-brand strong { color: #fff; font-size: 20px; }
-.app-brand span, .app-footer { color: #bac5d8; font-size: 12px; }
+.app-brand strong { color: #14213D; font-size: 20px; }
+.app-brand span, .app-footer { color: #66758C; font-size: 12px; }
 .app-nav { display: grid; gap: 4px; }
-.app-nav a { padding: 10px 12px; border-radius: 8px; color: #e8edf6; text-decoration: none; }
-.app-nav a:hover, .app-nav a.active { background: #303d55; color: #fff; }
+.app-nav a { padding: 10px 12px; border-radius: 8px; color: #34445F; text-decoration: none; transition: background-color 0.15s, color 0.15s; }
+.app-nav a:hover { background: #F4F7FE; color: #2D4F9A; } .app-nav a.active { background: #EAF0FF; box-shadow: inset 3px 0 0 #4770D0; color: #2D4F9A; font-weight: 600; }
 .app-footer { margin: auto 12px 0; }
 .app-main { min-width: 0; padding: 28px 32px; }
 .app-main > main { max-width: 1200px; margin: 0 auto; padding: 0; }
@@ -383,3 +383,11 @@
 .dashboard-table th { color: var(--muted); font-size: 12px; }
 @media (max-width: 900px) { .app-shell { grid-template-columns: 200px minmax(0, 1fr); } .app-main { padding: 24px 18px; } .dashboard-metrics { grid-template-columns: 1fr; } }
 @media (max-width: 650px) { .app-shell { grid-template-columns: 1fr; } .app-sidebar { gap: 12px; padding: 16px; } .app-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); } .app-footer { margin: 0 12px; } .app-main { padding: 18px 14px; } .dashboard-panels { grid-template-columns: 1fr; } .dashboard-heading { flex-direction: column; } .app-main .layout { height: auto; } }
+
+
+
+
+
+
+
+
