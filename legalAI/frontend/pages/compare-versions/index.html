@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Compare Documents</title>
-<link rel="stylesheet" href="/css/style.css"></head><body>
+<link rel="stylesheet" href="/css/style.css?v=2"></head><body>
 <header class="nav"><div class="brand"><span class="logo">§</span> Contract Assistant</div><span class="tag">Document comparison</span></header>
 <main class="compare-layout"><section class="card compare-card">
 <h2>Compare two contracts</h2>
@@ -15,5 +15,5 @@
 <p class="status" id="compareStatus">Comparison is temporary; documents are not added to ChromaDB.</p>
 <section id="compareResults" class="compare-results" hidden><h3>Changes found</h3><p id="changeSummary" class="page-note"></p><h3>Modified clauses</h3><div id="matchedList"></div>
 <div class="compare-unmatched-grid"><section><h3>Removed from Document B (in A only)</h3><div id="onlyA"></div></section><section><h3>Added to Document B (in B only)</h3><div id="onlyB"></div></section></div></section>
-<div class="summary-actions"><a class="btn" href="/">Back to contract chat</a></div></section></main>
-<script src="/js/compare.js"></script></body></html>
+<div class="summary-actions"><a class="btn" href="/upload">Back to contract chat</a></div></section></main>
+<script src="/js/shell.js"></script><script src="/js/compare.js"></script></body></html>

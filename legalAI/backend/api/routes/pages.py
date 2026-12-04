@@ -14,6 +14,11 @@ router = APIRouter()
 
 @router.get("/")
 def home():
+    return FileResponse(PAGES_DIR / "dashboard" / "index.html")
+
+
+@router.get("/upload")
+def upload_page():
     return FileResponse(PAGES_DIR / "upload" / "index.html")
 
 
@@ -54,6 +59,7 @@ def compare_page():
 @router.get("/flags")
 def flags_page():
     return FileResponse(PAGES_DIR / "issue-flags" / "index.html")
+
 
 
 

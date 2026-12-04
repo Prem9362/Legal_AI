@@ -3,19 +3,33 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Dashboard | Contract Assistant</title>
-  <link rel="stylesheet" href="/css/style.css">
+  <title>Dashboard | LexAssist</title>
+  <link rel="stylesheet" href="/css/style.css?v=2">
 </head>
 <body>
-  <header class="nav"><div class="brand"><span class="logo">§</span> Contract Assistant</div><a class="btn" href="/">Upload a contract</a></header>
-  <main class="summary-layout">
-    <section class="card summary-card">
-      <h1>Dashboard</h1><p class="muted">Overview of your saved contract documents.</p>
-      <h2>Documents saved</h2><p id="documentCount" class="summary-content">Loading…</p>
-      <h2>Recent uploads</h2><div id="recentDocuments" class="summary-content">Loading…</div>
-      <a class="btn feature-link" href="/documents">View documents</a><p id="dashboardStatus" class="status"></p>
+  <main class="dashboard-page">
+    <div class="dashboard-heading">
+      <div><h1>Dashboard</h1><p class="muted">Overview of your contract portfolio</p></div>
+      <a class="btn" href="/upload">Upload contract</a>
+    </div>
+    <section class="dashboard-metrics">
+      <article class="card metric-card"><p>Documents analysed</p><strong id="documentCount">—</strong></article>
+      <article class="card metric-card"><p>High-risk clauses</p><strong class="metric-high">Not tracked</strong></article>
+      <article class="card metric-card"><p>Obligations due in 30 days</p><strong>Not tracked</strong></article>
+    </section>
+    <section class="card citation-card"><p>Answers with verified citations</p><strong>Not measured</strong></section>
+    <section class="dashboard-panels">
+      <article class="card"><h2>Risk by severity</h2><p class="muted">Run issue review from an uploaded contract to inspect findings.</p><a href="/upload">Go to upload</a></article>
+      <article class="card"><h2>Upcoming deadlines</h2><p class="muted">Deadline tracking is not available yet.</p></article>
+    </section>
+    <section class="card recent-card">
+      <h2>Recent uploads</h2>
+      <div class="table-scroll"><table class="dashboard-table"><thead><tr><th>Document</th><th>Uploaded</th><th>Action</th></tr></thead><tbody id="recentDocuments"></tbody></table></div>
+      <p id="dashboardStatus" class="status"></p>
     </section>
   </main>
+  <script src="/js/shell.js"></script>
   <script src="/js/dashboard.js"></script>
 </body>
 </html>
+

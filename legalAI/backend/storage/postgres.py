@@ -110,7 +110,7 @@ def get_uploaded_pdf(filename: str, user_id: str = "local"):
         row = cursor.fetchone()
         cursor.close()
     return row[0] if row else None
-def list_uploaded_documents(limit: int = 100, user_id: str = "local"):
+def list_uploaded_documents(user_id: str = "local"):
     """Return saved document names and upload dates, or None when PostgreSQL is unset."""
     database_url = os.getenv("DATABASE_URL")
     if not database_url:
@@ -142,8 +142,8 @@ def list_uploaded_documents(limit: int = 100, user_id: str = "local"):
         cursor.execute("SELECT COUNT(*) FROM uploaded_documents WHERE user_id = %s", (user_id,))
         count = cursor.fetchone()[0]
         cursor.execute(
-            "SELECT filename, uploaded_at FROM uploaded_documents WHERE user_id = %s ORDER BY id DESC LIMIT %s",
-            (user_id, limit),
+            "SELECT filename, uploaded_at FROM uploaded_documents WHERE user_id = %s ORDER BY id DESC",
+            (user_id,),
         )
         rows = cursor.fetchall()
         cursor.close()
