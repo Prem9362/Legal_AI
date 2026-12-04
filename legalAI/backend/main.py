@@ -4,22 +4,16 @@ from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from backend.services import document_pipeline as pipeline
-from backend.storage.postgres import get_uploaded_pdf, save_contract_flags, save_pdf_to_postgres
+from backend.storage.postgres import get_uploaded_pdf, save_contract_flags
 from backend.api.routes.pages import router as pages_router
+from backend.api.routes.chatbot import router as chatbot_router
+from backend.api.pdf_upload import read_and_validate_pdf
 
 app = FastAPI(title="Legal AI Contract Chatbot")
 app.include_router(pages_router)
+app.include_router(chatbot_router)
 app.state.current_filename = None
 app.state.current_pdf_saved = False
-
-MAX_PDF_SIZE_BYTES = 20 * 1000 * 1000
-MAX_PDF_SIZE_MB = 20
-MAX_PDF_PAGES = 100
-
-
-class AskRequest(BaseModel):
-    question: str
-    history: list[dict] = []
 
 
 class ClauseRequest(BaseModel):
@@ -28,56 +22,6 @@ class ClauseRequest(BaseModel):
 
 class FlagRequest(BaseModel):
     perspective: str
-
-
-async def read_and_validate_pdf(upload: UploadFile):
-    filename = upload.filename or "Uploaded PDF"
-    if not upload.filename or not upload.filename.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail=f"{filename} must be a PDF file.")
-
-    pdf_bytes = await upload.read(MAX_PDF_SIZE_BYTES + 1)
-    if len(pdf_bytes) > MAX_PDF_SIZE_BYTES:
-        raise HTTPException(
-            status_code=413,
-            detail=f"{filename} is larger than {MAX_PDF_SIZE_MB} MB. Choose a smaller PDF.",
-        )
-    if not pdf_bytes:
-        raise HTTPException(status_code=400, detail=f"{filename} is empty.")
-
-    try:
-        page_count = pipeline.get_pdf_page_count(pdf_bytes)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    if page_count > MAX_PDF_PAGES:
-        raise HTTPException(
-            status_code=413,
-            detail=f"{filename} has {page_count} pages. The limit is {MAX_PDF_PAGES} pages per PDF.",
-        )
-    return pdf_bytes
-
-
-@app.post("/api/upload")
-async def upload_pdf(file: UploadFile = File(...)):
-    pdf_bytes = await read_and_validate_pdf(file)
-
-    try:
-        chunks = pipeline.index_pdf(pdf_bytes)
-        postgres_saved = save_pdf_to_postgres(file.filename, pdf_bytes)
-        app.state.current_filename = file.filename
-        app.state.current_pdf_saved = postgres_saved
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
-
-    return {
-        "message": "PDF indexed successfully",
-        "filename": file.filename,
-        "chunks": chunks,
-        "postgres_saved": postgres_saved,
-        "postgres_message": "Saved to PostgreSQL." if postgres_saved else "PostgreSQL not configured; PDF indexed in ChromaDB only."
-    }
 
 
 @app.post("/api/compare")
@@ -93,16 +37,6 @@ async def compare_documents(file_a: UploadFile = File(...), file_b: UploadFile =
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Document comparison failed: {exc}")
 
-
-@app.post("/api/ask")
-def ask(body: AskRequest):
-    if not body.question.strip():
-        raise HTTPException(status_code=400, detail="Question cannot be empty.")
-    try:
-        answer, chunks = pipeline.answer_question(body.question, body.history)
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Question answering failed: {exc}")
-    return {"answer": answer, "chunks": chunks}
 
 @app.post("/api/summarize")
 def summarize():
@@ -244,4 +178,6 @@ def document_highlight(filename: str, page: int, quote: str):
         media_type="application/pdf",
         headers={"Content-Disposition": "inline"},
     )
+
+
 
