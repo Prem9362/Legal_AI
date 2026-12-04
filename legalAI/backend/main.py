@@ -7,46 +7,20 @@ from backend.storage.postgres import get_uploaded_pdf, save_contract_flags
 from backend.api.routes.pages import router as pages_router
 from backend.api.routes.chatbot import router as chatbot_router
 from backend.api.routes.compare import router as compare_router
+from backend.api.routes.analysis import router as analysis_router
 
 app = FastAPI(title="Legal AI Contract Chatbot")
 app.include_router(pages_router)
 app.include_router(chatbot_router)
 app.include_router(compare_router)
+app.include_router(analysis_router)
 app.state.current_filename = None
 app.state.current_pdf_saved = False
-
-
-class ClauseRequest(BaseModel):
-    clause: str
 
 
 class FlagRequest(BaseModel):
     perspective: str
 
-
-@app.post("/api/summarize")
-def summarize():
-    try:
-        summary = pipeline.summarize_document()
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Summarization failed: {exc}")
-    return {"summary": summary}
-
-@app.post("/api/clause")
-def find_clause(body: ClauseRequest):
-    if not body.clause.strip():
-        raise HTTPException(status_code=400, detail="Enter a clause name to search.")
-
-    try:
-        brief, chunks = pipeline.find_clause(body.clause)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Clause search failed: {exc}")
-
-    return {"clause": body.clause, "brief": brief, "chunks": chunks}
 
 @app.post("/api/flags")
 def flag_contract(body: FlagRequest):
@@ -164,6 +138,7 @@ def document_highlight(filename: str, page: int, quote: str):
         media_type="application/pdf",
         headers={"Content-Disposition": "inline"},
     )
+
 
 
 

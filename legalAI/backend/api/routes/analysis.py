@@ -1,0 +1,36 @@
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from backend.services import document_pipeline as pipeline
+
+router = APIRouter()
+
+
+class ClauseRequest(BaseModel):
+    clause: str
+
+
+@router.post("/api/summarize")
+def summarize():
+    try:
+        summary = pipeline.summarize_document()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Summarization failed: {exc}")
+    return {"summary": summary}
+
+
+@router.post("/api/clause")
+def find_clause(body: ClauseRequest):
+    if not body.clause.strip():
+        raise HTTPException(status_code=400, detail="Enter a clause name to search.")
+
+    try:
+        brief, chunks = pipeline.find_clause(body.clause)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Clause search failed: {exc}")
+
+    return {"clause": body.clause, "brief": brief, "chunks": chunks}
