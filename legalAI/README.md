@@ -1,21 +1,65 @@
-# Legal AI Assistant - Contract Chat (Functionality 1)
+# Legal AI Contract Assistant
 
-Simple project structure:
-- `frontend/`: HTML, CSS, JavaScript
-- `backend/main.py`: FastAPI routes and frontend file serving
-- `backend/services/document_pipeline.py`: PDF extraction, chunking, ChromaDB retrieval, Groq response, and chat context
-- `backend/storage/postgres.py`: PostgreSQL storage for original PDF files
-- `backend/database/chroma_db/`: persistent ChromaDB files
+A FastAPI application for uploading contract PDFs, asking questions with RAG, summarizing contracts, finding clauses, flagging possible issues, and comparing document versions.
 
-## Setup
-1. Create/activate your Python environment.
-2. From the project root install: `python -m pip install -r backend/requirements.txt`
-3. Copy `backend/.env.example` to `backend/.env`, then set your Groq API key and PostgreSQL URL.
-4. Ensure PostgreSQL is running and the database named `legal_ai` exists (create it once in PostgreSQL).
-5. Start from the project root: `uvicorn backend.main:app --reload`
-6. Open http://127.0.0.1:8000
+## Project structure
 
-## OCR for scanned PDFs
-Scanned pages are sent through PyMuPDF's integrated Tesseract OCR when normal PDF text extraction returns no text. Install Tesseract language data on the computer or server that runs FastAPI. English is the default; set `TESSERACT_LANG` to another installed language code if needed. If PyMuPDF cannot locate the language data, set `TESSDATA_PREFIX` in `backend/.env` to the full path of the Tesseract `tessdata` folder. The same OCR text is used to locate evidence for highlighting scanned PDF pages.
+```text
+backend/
+  api/
+    router.py                 # Registers the page and API routers
+    pdf_upload.py              # Shared PDF validation and upload limits
+    routes/
+      pages.py                 # HTML and static asset routes
+      chatbot.py               # PDF upload and chatbot question APIs
+      compare.py               # Document comparison API
+      analysis.py              # Summary and clause search APIs
+      flags.py                 # Issue flagging API
+      documents.py             # Saved PDF viewing, highlights, and document list API
+  services/
+    document_pipeline.py       # PDF extraction, OCR, chunking, retrieval, and LLM calls
+  storage/
+    postgres.py                # PostgreSQL persistence
+  database/chroma_db/          # Persistent ChromaDB storage
+frontend/
+  pages/                       # HTML page per feature
+  assets/
+    css/style.css              # Shared styles
+    js/                        # Page behavior
+```
 
-PostgreSQL stores uploaded PDF file bytes and filename. ChromaDB stores extracted chunks for RAG. Chat context sends the last 5 exchanges (10 messages) with the question. If PostgreSQL isn't configured, PDF indexing still works and the upload response tells you it wasn't saved in PostgreSQL.
+## Run locally
+
+From the project root, activate your Python environment and install dependencies:
+
+```bat
+python -m pip install -r backend/requirements.txt
+```
+
+Set `GROQ_API_KEY` in `backend/.env`. To save original PDFs and use the Documents page, also set `DATABASE_URL` and make sure that PostgreSQL is running with the configured database created.
+
+Start the server:
+
+```bat
+uvicorn backend.main:app --reload
+```
+
+Then open `http://127.0.0.1:8000`.
+
+## Pages
+
+- `/` — upload a PDF and chat about it
+- `/dashboard` — document count and recent uploads saved in PostgreSQL
+- `/documents` — saved PDF list
+- `/summary` — contract summary
+- `/clauses` — clause search
+- `/compare` — compare two PDF versions
+- `/flags` — review potential contract issues
+
+## PDF processing
+
+PDF uploads are limited to 20 MB and 100 pages. The pipeline extracts selectable PDF text and uses Tesseract OCR for scanned pages. Set `TESSERACT_LANG` to choose another installed language. If PyMuPDF cannot locate Tesseract language data, set `TESSDATA_PREFIX` in `backend/.env` to the `tessdata` folder.
+
+ChromaDB stores searchable text chunks for RAG. PostgreSQL stores uploaded PDF bytes and issue review results when configured. Chat questions include the last five user/assistant exchanges as follow-up context.
+
+The project does not yet include login authentication.
