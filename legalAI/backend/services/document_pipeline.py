@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import os
@@ -22,8 +23,21 @@ MODEL_NAME = "openai/gpt-oss-120b"
 client = chromadb.PersistentClient(
     path=str(BACKEND_DIR / "database" / "chroma_db")
 )
-collection = None
 llm = None
+
+
+def _collection_name(user_id: str) -> str:
+    if str(user_id) == "local":
+        return "legal_contract_current"
+    user_key = hashlib.sha256(str(user_id).encode("utf-8")).hexdigest()[:32]
+    return f"legal_contract_{user_key}"
+
+
+def _get_user_collection(user_id: str):
+    try:
+        return client.get_collection(_collection_name(user_id))
+    except Exception:
+        return None
 
 
 def get_llm():
@@ -55,9 +69,8 @@ def get_pdf_page_count(pdf_bytes: bytes) -> int:
         document.close()
 
 
-def index_pdf(pdf_bytes: bytes):
-    """Extract PDF text, OCR scanned pages, and store page-aware chunks."""
-    global collection
+def index_pdf(pdf_bytes: bytes, user_id: str = "local"):
+    """Extract PDF text, OCR scanned pages, and store chunks for one user."""
     if not pdf_bytes:
         raise ValueError("The uploaded PDF is empty.")
 
@@ -97,7 +110,7 @@ def index_pdf(pdf_bytes: bytes):
             "No readable text found after OCR. Check the PDF image quality and OCR language."
         )
 
-    collection_name = "legal_contract_current"
+    collection_name = _collection_name(user_id)
     try:
         client.delete_collection(collection_name)
     except Exception:
@@ -111,8 +124,9 @@ def index_pdf(pdf_bytes: bytes):
     )
     return len(chunks)
 
-def answer_question(question: str, history=None):
-    """Answer using PDF context and the last 5 conversation exchanges."""
+def answer_question(question: str, history=None, user_id: str = "local"):
+    """Answer with the selected user’s contract context and recent chat history."""
+    collection = _get_user_collection(user_id)
     if collection is None:
         return "Please upload a PDF first.", []
 
@@ -207,8 +221,9 @@ def _clean_summary(text: str) -> str:
     return "\n".join(lines).strip()
 
 
-def summarize_document():
-    """Create a concise, plain-language summary of the indexed contract."""
+def summarize_document(user_id: str = "local"):
+    """Summarize the selected user’s indexed contract."""
+    collection = _get_user_collection(user_id)
     if collection is None:
         raise ValueError("Please upload a PDF first.")
 
@@ -265,8 +280,9 @@ def summarize_document():
     """
     return _clean_summary(model.invoke(final_prompt).content)
 
-def find_clause(clause_name: str):
-    """Find likely matching contract text and explain it briefly."""
+def find_clause(clause_name: str, user_id: str = "local"):
+    """Find and explain a clause in the selected user’s contract."""
+    collection = _get_user_collection(user_id)
     if collection is None:
         raise ValueError("Please upload a PDF first.")
 
@@ -301,8 +317,9 @@ def find_clause(clause_name: str):
     brief = get_llm().invoke(prompt).content
     return brief, chunks
 
-def analyze_issues(perspective: str):
-    """Review the indexed contract for perspective-specific issues."""
+def analyze_issues(perspective: str, user_id: str = "local"):
+    """Review the selected user’s contract for possible issues."""
+    collection = _get_user_collection(user_id)
     if collection is None:
         raise ValueError("Please upload a PDF first.")
     perspective = perspective.strip().lower()
