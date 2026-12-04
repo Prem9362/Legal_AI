@@ -1,18 +1,14 @@
-from pathlib import Path
 
 from fastapi import FastAPI, UploadFile, File, HTTPException
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from backend.services import document_pipeline as pipeline
 from backend.storage.postgres import get_uploaded_pdf, save_contract_flags, save_pdf_to_postgres
+from backend.api.routes.pages import router as pages_router
 
-BASE_DIR = Path(__file__).resolve().parent
-FRONTEND_DIR = BASE_DIR.parent / "frontend"
-HTML_DIR = FRONTEND_DIR / "html"
-CSS_DIR = FRONTEND_DIR / "css"
-JS_DIR = FRONTEND_DIR / "js"
 app = FastAPI(title="Legal AI Contract Chatbot")
+app.include_router(pages_router)
 app.state.current_filename = None
 app.state.current_pdf_saved = False
 
@@ -59,21 +55,6 @@ async def read_and_validate_pdf(upload: UploadFile):
             detail=f"{filename} has {page_count} pages. The limit is {MAX_PDF_PAGES} pages per PDF.",
         )
     return pdf_bytes
-
-
-@app.get("/")
-def home():
-    return FileResponse(HTML_DIR / "index.html")
-
-
-@app.get("/css/{filename}")
-def css_file(filename: str):
-    return FileResponse(CSS_DIR / filename)
-
-
-@app.get("/js/{filename}")
-def js_file(filename: str):
-    return FileResponse(JS_DIR / filename)
 
 
 @app.post("/api/upload")
@@ -123,21 +104,6 @@ def ask(body: AskRequest):
         raise HTTPException(status_code=500, detail=f"Question answering failed: {exc}")
     return {"answer": answer, "chunks": chunks}
 
-@app.get("/summary")
-def summary_page():
-    return FileResponse(HTML_DIR / "summary.html")
-
-
-@app.get("/clauses")
-def clauses_page():
-    return FileResponse(HTML_DIR / "clauses.html")
-
-
-@app.get("/compare")
-def compare_page():
-    return FileResponse(HTML_DIR / "compare.html")
-
-
 @app.post("/api/summarize")
 def summarize():
     try:
@@ -161,11 +127,6 @@ def find_clause(body: ClauseRequest):
         raise HTTPException(status_code=500, detail=f"Clause search failed: {exc}")
 
     return {"clause": body.clause, "brief": brief, "chunks": chunks}
-
-@app.get("/flags")
-def flags_page():
-    return FileResponse(HTML_DIR / "flags.html")
-
 
 @app.post("/api/flags")
 def flag_contract(body: FlagRequest):
@@ -283,3 +244,4 @@ def document_highlight(filename: str, page: int, quote: str):
         media_type="application/pdf",
         headers={"Content-Disposition": "inline"},
     )
+
