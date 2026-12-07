@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from backend.api.dependencies import get_user_id
@@ -13,14 +13,13 @@ class FlagRequest(BaseModel):
 
 
 @router.post("/api/flags")
-def flag_contract(body: FlagRequest, request: Request):
+def flag_contract(body: FlagRequest, request: Request, user_id: str = Depends(get_user_id)):
     if body.perspective.lower() not in ("client", "vendor"):
         raise HTTPException(status_code=400, detail="Choose Client or Vendor.")
-    user_id = get_user_id(request)
-    current_document = request.app.state.documents_by_user.get(user_id)
-    if not current_document:
+    document = request.app.state.documents_by_user.get(user_id, {})
+    filename = document.get("filename")
+    if not filename:
         raise HTTPException(status_code=400, detail="Please upload a PDF first.")
-    filename = current_document["filename"]
     try:
         results = pipeline.analyze_issues(body.perspective, user_id=user_id)
         saved = save_contract_flags(filename, body.perspective, results, user_id=user_id)
@@ -31,6 +30,6 @@ def flag_contract(body: FlagRequest, request: Request):
     return {
         **results,
         "filename": filename,
-        "pdf_saved": current_document["pdf_saved"],
+        "pdf_saved": document.get("pdf_saved", False),
         "saved": saved,
     }

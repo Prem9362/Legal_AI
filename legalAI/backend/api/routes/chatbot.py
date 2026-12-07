@@ -1,4 +1,4 @@
-from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
 from backend.api.dependencies import get_user_id
@@ -15,11 +15,10 @@ class AskRequest(BaseModel):
 
 
 @router.post("/api/upload")
-async def upload_pdf(request: Request, file: UploadFile = File(...)):
+async def upload_pdf(request: Request, file: UploadFile = File(...), user_id: str = Depends(get_user_id)):
     pdf_bytes = await read_and_validate_pdf(file)
 
     try:
-        user_id = get_user_id(request)
         chunks = pipeline.index_pdf(pdf_bytes, user_id=user_id)
         postgres_saved = save_pdf_to_postgres(file.filename, pdf_bytes, user_id=user_id)
         request.app.state.documents_by_user[user_id] = {
@@ -41,11 +40,11 @@ async def upload_pdf(request: Request, file: UploadFile = File(...)):
 
 
 @router.post("/api/ask")
-def ask(request: Request, body: AskRequest):
+def ask(body: AskRequest, user_id: str = Depends(get_user_id)):
     if not body.question.strip():
         raise HTTPException(status_code=400, detail="Question cannot be empty.")
     try:
-        answer, chunks = pipeline.answer_question(body.question, body.history, user_id=get_user_id(request))
+        answer, chunks = pipeline.answer_question(body.question, body.history, user_id=user_id)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Question answering failed: {exc}")
     return {"answer": answer, "chunks": chunks}

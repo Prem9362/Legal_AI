@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 
 from backend.api.dependencies import get_user_id
@@ -8,9 +8,9 @@ from backend.storage.postgres import get_uploaded_pdf, list_uploaded_documents
 router = APIRouter()
 
 @router.get("/api/documents")
-def list_documents(request: Request):
+def list_documents(user_id: str = Depends(get_user_id)):
     try:
-        result = list_uploaded_documents(user_id=get_user_id(request))
+        result = list_uploaded_documents(user_id=user_id)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Could not load documents: {exc}")
     if result is None:
@@ -21,9 +21,9 @@ def list_documents(request: Request):
 
 
 @router.get("/api/document-file")
-def document_file(filename: str, request: Request):
+def document_file(filename: str, user_id: str = Depends(get_user_id)):
     try:
-        pdf_bytes = get_uploaded_pdf(filename, user_id=get_user_id(request))
+        pdf_bytes = get_uploaded_pdf(filename, user_id=user_id)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Could not load the PDF: {exc}")
     if not pdf_bytes:
@@ -36,12 +36,12 @@ def document_file(filename: str, request: Request):
 
 
 @router.get("/api/document-highlight")
-def document_highlight(filename: str, page: int, quote: str, request: Request):
+def document_highlight(filename: str, page: int, quote: str, user_id: str = Depends(get_user_id)):
     if page < 1:
         raise HTTPException(status_code=400, detail="Page numbers start at 1.")
 
     try:
-        pdf_bytes = get_uploaded_pdf(filename, user_id=get_user_id(request))
+        pdf_bytes = get_uploaded_pdf(filename, user_id=user_id)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Could not load the PDF: {exc}")
     if not pdf_bytes:

@@ -17,6 +17,7 @@ async function loadDashboard() {
       const row = document.createElement("tr");
       const cell = document.createElement("td");
       cell.colSpan = 3;
+      cell.className = "dashboard-empty";
       cell.textContent = "No saved uploads yet.";
       row.append(cell);
       recent.append(row);
@@ -25,11 +26,18 @@ async function loadDashboard() {
     for (const item of data.documents) {
       const row = document.createElement("tr");
       const name = document.createElement("td");
-      name.textContent = item.filename;
+      name.className = "dashboard-document-name";
+      const icon = document.createElement("span");
+      icon.className = "document-icon small";
+      icon.textContent = "PDF";
+      const title = document.createElement("strong");
+      title.textContent = item.filename;
+      name.append(icon, title);
       const uploaded = document.createElement("td");
       uploaded.textContent = item.uploaded_at ? new Date(item.uploaded_at).toLocaleDateString() : "Unknown";
       const action = document.createElement("td");
       const link = document.createElement("a");
+      link.className = "document-open compact";
       link.href = `/api/document-file?filename=${encodeURIComponent(item.filename)}`;
       link.target = "_blank";
       link.textContent = "Open";
@@ -43,4 +51,3 @@ async function loadDashboard() {
   }
 }
 loadDashboard();
-
