@@ -12,6 +12,15 @@ JS_DIR = FRONTEND_DIR / "assets" / "js"
 router = APIRouter()
 
 
+@router.get("/login")
+def login_page():
+    return FileResponse(PAGES_DIR / "login" / "index.html")
+
+
+@router.get("/register")
+def register_page():
+    return FileResponse(PAGES_DIR / "register" / "index.html")
+
 @router.get("/")
 def home():
     return FileResponse(PAGES_DIR / "dashboard" / "index.html")

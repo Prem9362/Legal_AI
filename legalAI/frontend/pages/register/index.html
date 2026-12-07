@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Create account | Legal AI Assistant</title>
+  <link rel="stylesheet" href="/css/style.css?v=3">
+</head>
+<body class="auth-page">
+  <main class="auth-layout">
+    <section class="auth-intro">
+      <a class="auth-brand" href="/">Legal AI Assistant</a>
+      <div class="auth-message">
+        <p class="auth-eyebrow">CONTRACT INTELLIGENCE</p>
+        <h1>Your contract workspace, ready when you are.</h1>
+        <p>Create an account to start reviewing and organizing your contracts.</p>
+      </div>
+      <p class="auth-disclaimer">AI-assisted analysis, not legal advice.</p>
+    </section>
+    <section class="auth-card">
+      <h2>Create your account</h2>
+      <p class="muted">Use your email and choose a password.</p>
+      <p id="authStatus" class="status" role="status" aria-live="polite"></p>
+      <form id="authForm" data-mode="register">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" autocomplete="email" required maxlength="254">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128" aria-describedby="passwordHint">
+        <small id="passwordHint" class="auth-hint">Use at least 8 characters.</small>
+        <button class="btn auth-submit" type="submit">Create account</button>
+      </form>
+      <p class="auth-switch">Already have an account? <a href="/login">Sign in</a></p>
+    </section>
+  </main>
+  <script src="/js/auth.js"></script>
+</body>
+</html>

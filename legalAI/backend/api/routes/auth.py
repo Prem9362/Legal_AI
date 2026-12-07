@@ -1,16 +1,21 @@
 import re
 import uuid
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from backend.services.auth import hash_password
-from backend.storage.postgres import create_auth_user
+from backend.services.auth import hash_password, verify_password
+from backend.storage.postgres import create_auth_user, get_auth_user_by_email
 
 router = APIRouter()
 
 
 class RegisterRequest(BaseModel):
+    email: str
+    password: str
+
+
+class LoginRequest(BaseModel):
     email: str
     password: str
 
@@ -39,6 +44,36 @@ def register(body: RegisterRequest):
         raise HTTPException(status_code=409, detail="An account with this email already exists.")
 
     return {
-        "message": "Account created. Login will be added in the next step.",
+        "message": "Account created successfully.",
         "user": {"id": user_id, "email": email},
     }
+
+@router.post("/api/auth/login")
+def login(body: LoginRequest, request: Request):
+    email = body.email.strip().lower()
+    if len(email) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise HTTPException(status_code=400, detail="Enter a valid email address.")
+    if not body.password or len(body.password) > 128:
+        raise HTTPException(status_code=400, detail="Enter a valid password.")
+
+    try:
+        user = get_auth_user_by_email(email)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Account storage is unavailable.") from exc
+
+    if not user or not verify_password(body.password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="Email or password is incorrect.")
+
+    request.session.clear()
+    request.session["user_id"] = user["id"]
+    return {
+        "message": "Login successful.",
+        "user": {"id": user["id"], "email": user["email"]},
+    }
+
+@router.post("/api/auth/logout")
+def logout(request: Request):
+    request.session.clear()
+    return {"message": "Logged out."}

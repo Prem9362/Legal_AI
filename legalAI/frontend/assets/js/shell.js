@@ -29,7 +29,22 @@ if (main) {
   const footer = document.createElement("p");
   footer.className = "app-footer";
   footer.textContent = "AI-assisted analysis, not legal advice.";
-  sidebar.append(brand, nav, footer);
+  const signOutButton = document.createElement("button");
+  signOutButton.type = "button";
+  signOutButton.className = "btn sign-out-btn";
+  signOutButton.textContent = "Sign out";
+  signOutButton.addEventListener("click", async () => {
+    signOutButton.disabled = true;
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error("Sign out failed.");
+      window.location.assign("/login");
+    } catch (error) {
+      signOutButton.disabled = false;
+      window.alert(error.message || "Could not sign out. Please try again.");
+    }
+  });
+  sidebar.append(brand, nav, signOutButton, footer);
   const content = document.createElement("div");
   content.className = "app-main";
   main.parentNode.insertBefore(shell, main);
