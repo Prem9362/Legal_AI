@@ -153,3 +153,75 @@ def list_uploaded_documents(user_id: str = "local"):
         for row in rows
     ]
     return {"count": count, "documents": documents}
+
+
+def _ensure_auth_users_table(cursor):
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS auth_users (
+            id TEXT PRIMARY KEY,
+            email TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+
+
+def create_auth_user(user_id: str, email: str, password_hash: str) -> bool:
+    """Create an account; return False if the email is already registered."""
+    database_url = os.getenv("DATABASE_URL")
+    if not database_url:
+        raise RuntimeError("DATABASE_URL is required to create an account.")
+
+    url = urlparse(database_url)
+    with pg8000.connect(
+        user=unquote(url.username),
+        password=unquote(url.password),
+        host=url.hostname,
+        port=url.port or 5432,
+        database=url.path.lstrip("/"),
+    ) as conn:
+        cursor = conn.cursor()
+        _ensure_auth_users_table(cursor)
+        cursor.execute(
+            """
+            INSERT INTO auth_users (id, email, password_hash)
+            VALUES (%s, %s, %s)
+            ON CONFLICT (email) DO NOTHING
+            RETURNING id
+            """,
+            (user_id, email, password_hash),
+        )
+        created = cursor.fetchone() is not None
+        conn.commit()
+        cursor.close()
+    return created
+
+
+def get_auth_user_by_email(email: str):
+    """Return a user record for a normalized email, or None when absent."""
+    database_url = os.getenv("DATABASE_URL")
+    if not database_url:
+        raise RuntimeError("DATABASE_URL is required to look up an account.")
+
+    url = urlparse(database_url)
+    with pg8000.connect(
+        user=unquote(url.username),
+        password=unquote(url.password),
+        host=url.hostname,
+        port=url.port or 5432,
+        database=url.path.lstrip("/"),
+    ) as conn:
+        cursor = conn.cursor()
+        _ensure_auth_users_table(cursor)
+        cursor.execute(
+            "SELECT id, email, password_hash FROM auth_users WHERE email = %s",
+            (email,),
+        )
+        row = cursor.fetchone()
+        cursor.close()
+
+    if not row:
+        return None
+    return {"id": row[0], "email": row[1], "password_hash": row[2]}
