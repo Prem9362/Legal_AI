@@ -40,6 +40,19 @@ def _get_user_collection(user_id: str):
         return None
 
 
+def get_indexed_document_info(user_id: str):
+    """Return the current user's indexed filename and chunk count, if available."""
+    collection = _get_user_collection(user_id)
+    if collection is None:
+        return None
+    count = collection.count()
+    if count == 0:
+        return None
+    metadata = collection.metadata or {}
+    return {"filename": metadata.get("filename"), "chunks": count}
+
+
+
 def get_llm():
     global llm
     if llm is None:
@@ -69,7 +82,7 @@ def get_pdf_page_count(pdf_bytes: bytes) -> int:
         document.close()
 
 
-def index_pdf(pdf_bytes: bytes, user_id: str = "local"):
+def index_pdf(pdf_bytes: bytes, user_id: str = "local", filename: str | None = None):
     """Extract PDF text, OCR scanned pages, and store chunks for one user."""
     if not pdf_bytes:
         raise ValueError("The uploaded PDF is empty.")
@@ -116,7 +129,7 @@ def index_pdf(pdf_bytes: bytes, user_id: str = "local"):
     except Exception:
         pass
 
-    collection = client.create_collection(collection_name)
+    collection = client.create_collection(collection_name, metadata={"filename": filename} if filename else None)
     collection.add(
         documents=chunks,
         ids=["c" + str(i) for i in range(len(chunks))],

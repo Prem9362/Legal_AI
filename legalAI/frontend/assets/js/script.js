@@ -185,3 +185,28 @@ summaryBtn.addEventListener("click", async () => {
     summaryBtn.disabled = false;
   }
 });
+
+
+async function restoreCurrentDocument() {
+  try {
+    const response = await fetch(API + "/current-document");
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "Could not restore the uploaded document.");
+    if (!data.has_document) return;
+
+    fileName.textContent = data.filename;
+    fileName.hidden = false;
+    questionInput.disabled = false;
+    askBtn.disabled = false;
+    summaryBtn.disabled = false;
+    findClauseBtn.disabled = false;
+    flagsBtn.disabled = false;
+    questionInput.placeholder = "Ask something about your contract...";
+    setStatus("Ready: " + data.chunks + " sections indexed.", "ok");
+    addMessage("bot", "Your uploaded document, " + data.filename + ", is still ready. You can continue asking questions.");
+  } catch (error) {
+    setStatus(error.message || "Could not restore the uploaded document.", "err");
+  }
+}
+
+restoreCurrentDocument();

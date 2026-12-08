@@ -9,9 +9,13 @@ from starlette.middleware.sessions import SessionMiddleware
 BACKEND_DIR = Path(__file__).resolve().parent
 load_dotenv(BACKEND_DIR / ".env")
 
+from backend.api.middleware import LoginRequiredMiddleware
 from backend.api.router import router as api_router
 
 app = FastAPI(title="Legal AI Assistant")
+
+# Add the login guard first. SessionMiddleware must wrap it so the guard can read the session cookie.
+app.add_middleware(LoginRequiredMiddleware)
 app.add_middleware(
     SessionMiddleware,
     secret_key=os.getenv("SESSION_SECRET") or secrets.token_urlsafe(32),
