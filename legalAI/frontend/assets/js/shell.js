@@ -1,6 +1,6 @@
 const appPages = [
   ["Dashboard", "/dashboard"],
-  ["Upload", "/upload"],
+  ["Contract Q&A", "/upload"],
   ["Documents", "/documents"],
   ["Compare versions", "/compare"],
   ["Clause library", "/clauses"],

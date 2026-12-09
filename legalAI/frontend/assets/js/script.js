@@ -35,6 +35,8 @@
       if (file) {
         fileName.textContent = file.name;
         fileName.hidden = false;
+        uploadBtn.disabled = false;
+        uploadBtn.textContent = "Upload & analyse";
       }
     }
 
@@ -196,6 +198,8 @@ async function restoreCurrentDocument() {
 
     fileName.textContent = data.filename;
     fileName.hidden = false;
+    uploadBtn.disabled = true;
+    uploadBtn.textContent = "Current PDF ready";
     questionInput.disabled = false;
     askBtn.disabled = false;
     summaryBtn.disabled = false;
@@ -203,7 +207,7 @@ async function restoreCurrentDocument() {
     flagsBtn.disabled = false;
     questionInput.placeholder = "Ask something about your contract...";
     setStatus("Ready: " + data.chunks + " sections indexed.", "ok");
-    addMessage("bot", "Your uploaded document, " + data.filename + ", is still ready. You can continue asking questions.");
+    addMessage("bot", "Your indexed document, " + data.filename + ", is ready. You can continue chatting or choose another PDF above to replace it.");
   } catch (error) {
     setStatus(error.message || "Could not restore the uploaded document.", "err");
   }
