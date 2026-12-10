@@ -7,7 +7,7 @@ from urllib.parse import unquote, urlparse
 import pg8000
 
 
-def save_pdf_to_postgres(filename: str, pdf_bytes: bytes, user_id: str = "local") -> bool:
+def save_pdf_to_postgres(filename: str, pdf_bytes: bytes, user_id: str = "local", document_id: str | None = None) -> bool:
     """Save the original PDF; return False when PostgreSQL is not configured."""
     database_url = os.getenv("DATABASE_URL")
     if not database_url:
@@ -30,15 +30,17 @@ def save_pdf_to_postgres(filename: str, pdf_bytes: bytes, user_id: str = "local"
                     filename TEXT NOT NULL,
                     file_data BYTEA NOT NULL,
                     user_id TEXT,
+                    document_id TEXT,
                     uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
                 """
             )
             cursor.execute("ALTER TABLE uploaded_documents ADD COLUMN IF NOT EXISTS user_id TEXT")
+            cursor.execute("ALTER TABLE uploaded_documents ADD COLUMN IF NOT EXISTS document_id TEXT")
             cursor.execute("UPDATE uploaded_documents SET user_id = 'local' WHERE user_id IS NULL")
             cursor.execute(
-                "INSERT INTO uploaded_documents (filename, file_data, user_id) VALUES (%s, %s, %s)",
-                (filename, pdf_bytes, user_id),
+                "INSERT INTO uploaded_documents (filename, file_data, user_id, document_id) VALUES (%s, %s, %s, %s)",
+                (filename, pdf_bytes, user_id, document_id),
             )
             conn.commit()
             cursor.close()
@@ -132,27 +134,79 @@ def list_uploaded_documents(user_id: str = "local"):
                 filename TEXT NOT NULL,
                 file_data BYTEA NOT NULL,
                 uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                user_id TEXT
+                user_id TEXT,
+                document_id TEXT
             )
             """
         )
         cursor.execute("ALTER TABLE uploaded_documents ADD COLUMN IF NOT EXISTS user_id TEXT")
+        cursor.execute("ALTER TABLE uploaded_documents ADD COLUMN IF NOT EXISTS document_id TEXT")
         cursor.execute("UPDATE uploaded_documents SET user_id = 'local' WHERE user_id IS NULL")
         conn.commit()
         cursor.execute("SELECT COUNT(*) FROM uploaded_documents WHERE user_id = %s", (user_id,))
         count = cursor.fetchone()[0]
         cursor.execute(
-            "SELECT filename, uploaded_at FROM uploaded_documents WHERE user_id = %s ORDER BY id DESC",
+            "SELECT id, document_id, filename, uploaded_at FROM uploaded_documents WHERE user_id = %s ORDER BY id DESC",
             (user_id,),
         )
         rows = cursor.fetchall()
         cursor.close()
 
     documents = [
-        {"filename": row[0], "uploaded_at": row[1].isoformat() if row[1] else None}
+        {
+            "id": row[0],
+            "document_id": row[1],
+            "filename": row[2],
+            "uploaded_at": row[3].isoformat() if row[3] else None,
+        }
         for row in rows
     ]
     return {"count": count, "documents": documents}
+
+
+def delete_uploaded_document(record_id: int, user_id: str = "local"):
+    """Delete one user's saved PDF and report its linked index metadata."""
+    database_url = os.getenv("DATABASE_URL")
+    if not database_url:
+        raise RuntimeError("PostgreSQL is not configured.")
+
+    url = urlparse(database_url)
+    with pg8000.connect(
+        user=unquote(url.username),
+        password=unquote(url.password),
+        host=url.hostname,
+        port=url.port or 5432,
+        database=url.path.lstrip("/"),
+    ) as conn:
+        cursor = conn.cursor()
+        cursor.execute("ALTER TABLE uploaded_documents ADD COLUMN IF NOT EXISTS document_id TEXT")
+        cursor.execute(
+            "SELECT filename, document_id FROM uploaded_documents WHERE id = %s AND user_id = %s",
+            (record_id, user_id),
+        )
+        row = cursor.fetchone()
+        if not row:
+            cursor.close()
+            return None
+
+        filename, document_id = row
+        cursor.execute(
+            "DELETE FROM uploaded_documents WHERE id = %s AND user_id = %s",
+            (record_id, user_id),
+        )
+        cursor.execute(
+            "SELECT COUNT(*) FROM uploaded_documents WHERE filename = %s AND user_id = %s",
+            (filename, user_id),
+        )
+        last_same_filename = cursor.fetchone()[0] == 0
+        conn.commit()
+        cursor.close()
+
+    return {
+        "filename": filename,
+        "document_id": document_id,
+        "last_same_filename": last_same_filename,
+    }
 
 
 def get_comparison_sections_cache(user_id: str, content_hash: str):

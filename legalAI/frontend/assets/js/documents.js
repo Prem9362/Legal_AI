@@ -36,7 +36,33 @@ async function loadDocuments() {
       link.href = `/api/document-file?filename=${encodeURIComponent(item.filename)}`;
       link.target = "_blank";
       link.textContent = "Open PDF";
-      row.append(badge, details, link);
+      const actions = document.createElement("div");
+      actions.className = "document-actions";
+      const deleteButton = document.createElement("button");
+      deleteButton.className = "document-delete";
+      deleteButton.type = "button";
+      deleteButton.textContent = "Delete";
+      deleteButton.setAttribute("aria-label", "Delete " + item.filename);
+      deleteButton.addEventListener("click", async () => {
+        if (!window.confirm('Delete "' + item.filename + '" from your saved documents?')) return;
+        deleteButton.disabled = true;
+        try {
+          const deleteResponse = await fetch("/api/documents/" + item.id, {
+            method: "DELETE"
+          });
+          const deleteData = await deleteResponse.json();
+          if (!deleteResponse.ok) throw new Error(deleteData.detail || "Could not delete document.");
+          status.textContent = item.filename + " was deleted.";
+          status.className = "status ok";
+          await loadDocuments();
+        } catch (error) {
+          status.textContent = error.message || "Could not delete document.";
+          status.className = "status err";
+          deleteButton.disabled = false;
+        }
+      });
+      actions.append(link, deleteButton);
+      row.append(badge, details, actions);
       list.append(row);
     }
   } catch (error) {

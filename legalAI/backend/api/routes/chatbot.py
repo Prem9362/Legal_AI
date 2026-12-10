@@ -53,7 +53,12 @@ async def upload_pdf(request: Request, file: UploadFile = File(...), user_id: st
             filename=file.filename,
             document_id=document_id,
         )
-        postgres_saved = save_pdf_to_postgres(file.filename, pdf_bytes, user_id=user_id)
+        postgres_saved = save_pdf_to_postgres(
+            file.filename,
+            pdf_bytes,
+            user_id=user_id,
+            document_id=document_id,
+        )
         pipeline.mark_document_pdf_saved(user_id, document_id, postgres_saved)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))

@@ -114,6 +114,28 @@ def get_indexed_document_info(user_id: str, document_id: str = "legacy"):
     }
 
 
+def delete_indexed_document(user_id: str, document_id: str) -> bool:
+    """Delete one indexed document from the requesting user's Chroma namespace."""
+    collection = _get_user_collection(user_id, document_id)
+    if collection is None:
+        return False
+    client.delete_collection(_document_collection_name(user_id, document_id))
+    return True
+
+
+def delete_indexed_documents_by_filename(user_id: str, filename: str) -> int:
+    """Remove legacy indexes for a filename when no saved copy remains."""
+    matches = [
+        item for item in list_indexed_documents(user_id)
+        if item["filename"] == filename
+    ]
+    return sum(
+        1
+        for item in matches
+        if delete_indexed_document(user_id, item["document_id"])
+    )
+
+
 def mark_document_pdf_saved(user_id: str, document_id: str, saved: bool):
     """Record whether the original PDF was also saved in PostgreSQL."""
     collection = _get_user_collection(user_id, document_id)

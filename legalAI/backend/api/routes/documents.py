@@ -1,9 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 
 from backend.api.dependencies import get_user_id
 from backend.services import document_pipeline as pipeline
-from backend.storage.postgres import get_uploaded_pdf, list_uploaded_documents
+from backend.storage.postgres import delete_uploaded_document, get_uploaded_pdf, list_uploaded_documents
 
 router = APIRouter()
 
@@ -18,6 +18,41 @@ def list_documents(user_id: str = Depends(get_user_id)):
     return {"configured": True, **result}
 
 
+
+@router.delete("/api/documents/{record_id}")
+def delete_document(
+    record_id: int,
+    request: Request,
+    user_id: str = Depends(get_user_id),
+):
+    try:
+        deleted = delete_uploaded_document(record_id, user_id=user_id)
+        if deleted is None:
+            raise HTTPException(status_code=404, detail="Document not found.")
+
+        document_id = deleted["document_id"]
+        if document_id:
+            pipeline.delete_indexed_document(user_id, document_id)
+        elif deleted["last_same_filename"]:
+            pipeline.delete_indexed_documents_by_filename(user_id, deleted["filename"])
+
+        if (
+            request.session.get("active_document_id") == document_id
+            or (
+                not document_id
+                and deleted["last_same_filename"]
+                and request.session.get("active_document_filename") == deleted["filename"]
+            )
+        ):
+            request.session.pop("active_document_id", None)
+            request.session.pop("active_document_filename", None)
+            request.session.pop("active_pdf_saved", None)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Could not delete document: {exc}")
+
+    return {"message": "Document deleted.", "filename": deleted["filename"]}
 
 
 @router.get("/api/document-file")
