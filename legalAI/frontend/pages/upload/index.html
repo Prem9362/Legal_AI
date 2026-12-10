@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:wght@600&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="/css/style.css?v=5">
+  <link rel="stylesheet" href="/css/style.css?v=8">
 </head>
 <body>
 
@@ -34,6 +34,13 @@
 
       <button class="btn" id="uploadBtn" disabled>Upload &amp; analyse</button>
       <p class="status" id="status"></p>
+      <div class="saved-documents">
+        <label for="savedDocumentSelect">Previously indexed contracts</label>
+        <select id="savedDocumentSelect" class="saved-document-select">
+          <option value="">Loading your documents...</option>
+        </select>
+        <button class="btn" id="useSavedDocumentBtn" type="button" disabled>Use selected contract</button>
+      </div>
       <button class="btn feature-link" id="summaryBtn" type="button" disabled>Summarize contract</button>
       <button class="btn feature-link" id="findClauseBtn" type="button" disabled>Find a clause</button>
       <button class="btn feature-link" id="flagsBtn" type="button" disabled>Review potential issues</button>
@@ -63,7 +70,7 @@
 
   </main>
 
-  <script src="/js/shell.js?v=7"></script><script src="/js/script.js?v=3"></script>
+  <script src="/js/shell.js?v=7"></script><script src="/js/script.js?v=4"></script>
 </body>
 </html>
 

@@ -155,6 +155,83 @@ def list_uploaded_documents(user_id: str = "local"):
     return {"count": count, "documents": documents}
 
 
+def get_comparison_sections_cache(user_id: str, content_hash: str):
+    """Read previously extracted comparison clauses for a user's PDF."""
+    database_url = os.getenv("DATABASE_URL")
+    if not database_url:
+        return None
+
+    url = urlparse(database_url)
+    with pg8000.connect(
+        user=unquote(url.username),
+        password=unquote(url.password),
+        host=url.hostname,
+        port=url.port or 5432,
+        database=url.path.lstrip("/"),
+    ) as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS comparison_extractions (
+                user_id TEXT NOT NULL,
+                content_hash TEXT NOT NULL,
+                sections_json TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (user_id, content_hash)
+            )
+            """
+        )
+        conn.commit()
+        cursor.execute(
+            "SELECT sections_json FROM comparison_extractions WHERE user_id = %s AND content_hash = %s",
+            (user_id, content_hash),
+        )
+        row = cursor.fetchone()
+        cursor.close()
+
+    return json.loads(row[0]) if row else None
+
+
+def save_comparison_sections_cache(user_id: str, content_hash: str, sections: list[dict]):
+    """Persist extracted clauses so future comparisons can skip PDF OCR and parsing."""
+    database_url = os.getenv("DATABASE_URL")
+    if not database_url:
+        return False
+
+    url = urlparse(database_url)
+    with pg8000.connect(
+        user=unquote(url.username),
+        password=unquote(url.password),
+        host=url.hostname,
+        port=url.port or 5432,
+        database=url.path.lstrip("/"),
+    ) as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS comparison_extractions (
+                user_id TEXT NOT NULL,
+                content_hash TEXT NOT NULL,
+                sections_json TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (user_id, content_hash)
+            )
+            """
+        )
+        cursor.execute(
+            """
+            INSERT INTO comparison_extractions (user_id, content_hash, sections_json)
+            VALUES (%s, %s, %s)
+            ON CONFLICT (user_id, content_hash)
+            DO UPDATE SET sections_json = EXCLUDED.sections_json,
+                          created_at = CURRENT_TIMESTAMP
+            """,
+            (user_id, content_hash, json.dumps(sections, ensure_ascii=False)),
+        )
+        conn.commit()
+        cursor.close()
+    return True
+
 def _ensure_auth_users_table(cursor):
     cursor.execute(
         """

@@ -11,6 +11,8 @@
         const findClauseBtn = document.getElementById("findClauseBtn");
     const flagsBtn = document.getElementById("flagsBtn");
     const statusEl = document.getElementById("status");
+    const savedDocumentSelect = document.getElementById("savedDocumentSelect");
+    const useSavedDocumentBtn = document.getElementById("useSavedDocumentBtn");
     const messages = document.getElementById("messages");
     const askForm = document.getElementById("askForm");
     const questionInput = document.getElementById("question");
@@ -45,6 +47,12 @@
       statusEl.className = "status " + type;
     }
 
+    savedDocumentSelect.addEventListener("change", () => {
+      useSavedDocumentBtn.disabled = !savedDocumentSelect.value;
+    });
+
+    useSavedDocumentBtn.addEventListener("click", selectSavedDocument);
+
 
     const MAX_PDF_SIZE_BYTES = 20 * 1000 * 1000;
 
@@ -71,18 +79,13 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "Upload failed.");
 
-        setStatus("Ready: " + data.chunks + " sections indexed.", "ok");
-        questionInput.disabled = false;
-        askBtn.disabled = false;
-        summaryBtn.disabled = false;
-        findClauseBtn.disabled = false;
-        flagsBtn.disabled = false;
-        questionInput.placeholder = "Ask something about your contract...";
-        addMessage("bot", "Done! I've read " + data.filename + ". What would you like to know?");
+        fileInput.value = "";
+        activateDocument(data, "Done! I've indexed " + data.filename + ". What would you like to know?");
+        loadIndexedDocuments(data.document_id).catch(() => {});
       } catch (e) {
         setStatus(e.message || "Upload failed. Check the server terminal.", "err");
       }
-      uploadBtn.disabled = false;
+      uploadBtn.disabled = !fileInput.files[0];
     });
 
 
@@ -189,28 +192,93 @@ summaryBtn.addEventListener("click", async () => {
 });
 
 
+function activateDocument(data, welcomeMessage) {
+  fileName.textContent = data.filename;
+  fileName.hidden = false;
+  uploadBtn.disabled = true;
+  uploadBtn.textContent = "Current PDF ready";
+  questionInput.disabled = false;
+  askBtn.disabled = false;
+  summaryBtn.disabled = false;
+  findClauseBtn.disabled = false;
+  flagsBtn.disabled = false;
+  questionInput.placeholder = "Ask something about your contract...";
+  setStatus("Ready: " + data.chunks + " sections indexed.", "ok");
+  messages.replaceChildren();
+  addMessage("bot", welcomeMessage);
+  if (data.document_id) savedDocumentSelect.value = data.document_id;
+}
+
+async function loadIndexedDocuments(selectedId) {
+  const response = await fetch(API + "/indexed-documents");
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || "Could not load indexed documents.");
+
+  savedDocumentSelect.replaceChildren();
+  if (!data.documents || data.documents.length === 0) {
+    savedDocumentSelect.add(new Option("No indexed contracts yet", ""));
+    savedDocumentSelect.disabled = true;
+    useSavedDocumentBtn.disabled = true;
+    return;
+  }
+
+  savedDocumentSelect.disabled = false;
+  savedDocumentSelect.add(new Option("Choose a saved contract...", ""));
+  data.documents.forEach((document) => {
+    const date = document.indexed_at
+      ? new Date(document.indexed_at).toLocaleString()
+      : "Previously indexed";
+    const option = new Option(document.filename + " · " + date, document.document_id);
+    savedDocumentSelect.add(option);
+  });
+  if (selectedId) savedDocumentSelect.value = selectedId;
+  useSavedDocumentBtn.disabled = !savedDocumentSelect.value;
+}
+
+async function selectSavedDocument() {
+  const documentId = savedDocumentSelect.value;
+  if (!documentId) return;
+
+  useSavedDocumentBtn.disabled = true;
+  setStatus("Loading the saved contract...");
+  try {
+    const response = await fetch(API + "/select-document", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ document_id: documentId })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "Could not select that contract.");
+    activateDocument(data, "Selected " + data.filename + ". Its saved index is ready to use.");
+  } catch (error) {
+    setStatus(error.message || "Could not select that contract.", "err");
+    useSavedDocumentBtn.disabled = false;
+  }
+}
+
 async function restoreCurrentDocument() {
   try {
     const response = await fetch(API + "/current-document");
     const data = await response.json();
-    if (!response.ok) throw new Error(data.detail || "Could not restore the uploaded document.");
+    if (!response.ok) throw new Error(data.detail || "Could not restore the selected document.");
     if (!data.has_document) return;
 
-    fileName.textContent = data.filename;
-    fileName.hidden = false;
-    uploadBtn.disabled = true;
-    uploadBtn.textContent = "Current PDF ready";
-    questionInput.disabled = false;
-    askBtn.disabled = false;
-    summaryBtn.disabled = false;
-    findClauseBtn.disabled = false;
-    flagsBtn.disabled = false;
-    questionInput.placeholder = "Ask something about your contract...";
-    setStatus("Ready: " + data.chunks + " sections indexed.", "ok");
-    addMessage("bot", "Your indexed document, " + data.filename + ", is ready. You can continue chatting or choose another PDF above to replace it.");
+    activateDocument(
+      data,
+      "Your indexed document, " + data.filename + ", is ready. Choose another saved contract or upload a new PDF."
+    );
   } catch (error) {
-    setStatus(error.message || "Could not restore the uploaded document.", "err");
+    setStatus(error.message || "Could not restore the selected document.", "err");
   }
 }
 
-restoreCurrentDocument();
+async function initializeDocuments() {
+  try {
+    await loadIndexedDocuments();
+    await restoreCurrentDocument();
+  } catch (error) {
+    setStatus(error.message || "Could not load your indexed documents.", "err");
+  }
+}
+
+initializeDocuments();

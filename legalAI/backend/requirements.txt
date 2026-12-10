@@ -9,3 +9,4 @@ langchain-text-splitters
 pg8000
 PyMuPDF
 itsdangerous
+redis

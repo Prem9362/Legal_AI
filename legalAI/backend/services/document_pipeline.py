@@ -3,11 +3,15 @@ import io
 import json
 import os
 import re
+import uuid
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import chromadb
 import fitz
 from dotenv import load_dotenv
+from backend.storage.redis_cache import get_json_cache, set_json_cache
 from langchain_groq import ChatGroq
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from PyPDF2 import PdfReader
@@ -27,30 +31,97 @@ llm = None
 
 
 def _collection_name(user_id: str) -> str:
+    """Name of the legacy one-document collection created before document selection."""
     if str(user_id) == "local":
         return "legal_contract_current"
     user_key = hashlib.sha256(str(user_id).encode("utf-8")).hexdigest()[:32]
     return f"legal_contract_{user_key}"
 
 
-def _get_user_collection(user_id: str):
+def _document_collection_name(user_id: str, document_id: str) -> str:
+    """Build a private Chroma collection name for one document and one user."""
+    if document_id == "legacy":
+        return _collection_name(user_id)
     try:
-        return client.get_collection(_collection_name(user_id))
+        normalized_id = uuid.UUID(str(document_id)).hex
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise ValueError("Choose a valid indexed document.") from exc
+    user_key = hashlib.sha256(str(user_id).encode("utf-8")).hexdigest()[:16]
+    return f"legal_doc_{user_key}_{normalized_id}"
+
+
+def _get_user_collection(user_id: str, document_id: str = "legacy"):
+    try:
+        name = _document_collection_name(user_id, document_id)
+        return client.get_collection(name)
+    except ValueError:
+        raise
     except Exception:
         return None
 
 
-def get_indexed_document_info(user_id: str):
-    """Return the current user's indexed filename and chunk count, if available."""
-    collection = _get_user_collection(user_id)
+def list_indexed_documents(user_id: str):
+    """List this user's indexed PDFs, including the pre-selection legacy collection."""
+    user_key = hashlib.sha256(str(user_id).encode("utf-8")).hexdigest()[:16]
+    prefix = f"legal_doc_{user_key}_"
+    listed = client.list_collections()
+    names = {
+        item if isinstance(item, str) else getattr(item, "name", "")
+        for item in listed
+    }
+    candidates = [name for name in names if name.startswith(prefix)]
+    legacy_name = _collection_name(user_id)
+    if legacy_name in names:
+        candidates.append(legacy_name)
+
+    documents = []
+    for name in candidates:
+        try:
+            collection = client.get_collection(name)
+            chunks = collection.count()
+            metadata = collection.metadata or {}
+            if not chunks:
+                continue
+            documents.append({
+                "document_id": metadata.get("document_id", "legacy"),
+                "filename": metadata.get("filename") or "Previously indexed contract",
+                "chunks": chunks,
+                "indexed_at": metadata.get("indexed_at", ""),
+                "pdf_saved": bool(metadata.get("pdf_saved", False)),
+            })
+        except Exception:
+            continue
+
+    documents.sort(key=lambda item: item["indexed_at"], reverse=True)
+    return documents
+
+
+def get_indexed_document_info(user_id: str, document_id: str = "legacy"):
+    """Return the selected indexed PDF's details, if it exists."""
+    collection = _get_user_collection(user_id, document_id)
     if collection is None:
         return None
     count = collection.count()
     if count == 0:
         return None
     metadata = collection.metadata or {}
-    return {"filename": metadata.get("filename"), "chunks": count}
+    return {
+        "document_id": metadata.get("document_id", "legacy"),
+        "filename": metadata.get("filename"),
+        "chunks": count,
+        "indexed_at": metadata.get("indexed_at", ""),
+        "pdf_saved": bool(metadata.get("pdf_saved", False)),
+    }
 
+
+def mark_document_pdf_saved(user_id: str, document_id: str, saved: bool):
+    """Record whether the original PDF was also saved in PostgreSQL."""
+    collection = _get_user_collection(user_id, document_id)
+    if collection is None:
+        return
+    metadata = dict(collection.metadata or {})
+    metadata["pdf_saved"] = bool(saved)
+    collection.modify(metadata=metadata)
 
 
 def get_llm():
@@ -82,11 +153,17 @@ def get_pdf_page_count(pdf_bytes: bytes) -> int:
         document.close()
 
 
-def index_pdf(pdf_bytes: bytes, user_id: str = "local", filename: str | None = None):
-    """Extract PDF text, OCR scanned pages, and store chunks for one user."""
+def index_pdf(
+    pdf_bytes: bytes,
+    user_id: str = "local",
+    filename: str | None = None,
+    document_id: str | None = None,
+):
+    """Extract PDF text, OCR scanned pages, and store it in its own Chroma collection."""
     if not pdf_bytes:
         raise ValueError("The uploaded PDF is empty.")
 
+    document_id = document_id or uuid.uuid4().hex
     reader = PdfReader(io.BytesIO(pdf_bytes))
     rendered_pdf = fitz.open(stream=pdf_bytes, filetype="pdf")
     splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
@@ -123,23 +200,28 @@ def index_pdf(pdf_bytes: bytes, user_id: str = "local", filename: str | None = N
             "No readable text found after OCR. Check the PDF image quality and OCR language."
         )
 
-    collection_name = _collection_name(user_id)
-    try:
-        client.delete_collection(collection_name)
-    except Exception:
-        pass
-
-    collection = client.create_collection(collection_name, metadata={"filename": filename} if filename else None)
+    collection_name = _document_collection_name(user_id, document_id)
+    indexed_at = datetime.now(timezone.utc).isoformat()
+    collection = client.create_collection(
+        collection_name,
+        metadata={
+            "document_id": document_id,
+            "filename": filename or "Uploaded contract",
+            "user_id": str(user_id),
+            "indexed_at": indexed_at,
+            "pdf_saved": False,
+        },
+    )
     collection.add(
         documents=chunks,
-        ids=["c" + str(i) for i in range(len(chunks))],
+        ids=[f"{document_id}-{index}" for index in range(len(chunks))],
         metadatas=metadatas,
     )
     return len(chunks)
 
-def answer_question(question: str, history=None, user_id: str = "local"):
-    """Answer with the selected user’s contract context and recent chat history."""
-    collection = _get_user_collection(user_id)
+def answer_question(question: str, history=None, user_id: str = "local", document_id: str = "legacy"):
+    """Answer with selected PDF context; cache repeated answers in Redis."""
+    collection = _get_user_collection(user_id, document_id)
     if collection is None:
         return "Please upload a PDF first.", []
 
@@ -150,15 +232,39 @@ def answer_question(question: str, history=None, user_id: str = "local"):
     if count == 0:
         return "No text was indexed from this PDF.", []
 
-    result = collection.query(query_texts=[question], n_results=min(5, count))
-    context = result["documents"][0] if result.get("documents") else []
-
     past_chat = (history or [])[-10:]  # last 5 user/assistant exchanges
     chat_text = "\\n".join(
         f"{item.get('role', 'user')}: {item.get('content', '')}"
         for item in past_chat
         if item.get("role") in ("user", "assistant")
     )
+
+    cache_payload = json.dumps(
+        {
+            "version": 1,
+            "model": MODEL_NAME,
+            "user_id": str(user_id),
+            "document_id": str(document_id),
+            "question": question,
+            "history": chat_text,
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    cache_key = "chat:answer:v1:" + hashlib.sha256(
+        cache_payload.encode("utf-8")
+    ).hexdigest()
+    cached = get_json_cache(cache_key)
+    if (
+        isinstance(cached, dict)
+        and isinstance(cached.get("answer"), str)
+        and isinstance(cached.get("chunks"), list)
+    ):
+        return cached["answer"], cached["chunks"]
+
+    result = collection.query(query_texts=[question], n_results=min(5, count))
+    context = result["documents"][0] if result.get("documents") else []
 
     prompt = f"""
         You are a contract assistant. Answer the user's question using the PDF context.
@@ -184,8 +290,9 @@ def answer_question(question: str, history=None, user_id: str = "local"):
         PDF context:
         {context}
         """
-    response = get_llm().invoke(prompt)
-    return response.content, context
+    answer = get_llm().invoke(prompt).content
+    set_json_cache(cache_key, {"answer": answer, "chunks": context})
+    return answer, context
 
 
 def _clean_summary(text: str) -> str:
@@ -234,9 +341,9 @@ def _clean_summary(text: str) -> str:
     return "\n".join(lines).strip()
 
 
-def summarize_document(user_id: str = "local"):
+def summarize_document(user_id: str = "local", document_id: str = "legacy"):
     """Summarize the selected user’s indexed contract."""
-    collection = _get_user_collection(user_id)
+    collection = _get_user_collection(user_id, document_id)
     if collection is None:
         raise ValueError("Please upload a PDF first.")
 
@@ -293,9 +400,9 @@ def summarize_document(user_id: str = "local"):
     """
     return _clean_summary(model.invoke(final_prompt).content)
 
-def find_clause(clause_name: str, user_id: str = "local"):
+def find_clause(clause_name: str, user_id: str = "local", document_id: str = "legacy"):
     """Find and explain a clause in the selected user’s contract."""
-    collection = _get_user_collection(user_id)
+    collection = _get_user_collection(user_id, document_id)
     if collection is None:
         raise ValueError("Please upload a PDF first.")
 
@@ -330,9 +437,9 @@ def find_clause(clause_name: str, user_id: str = "local"):
     brief = get_llm().invoke(prompt).content
     return brief, chunks
 
-def analyze_issues(perspective: str, user_id: str = "local"):
+def analyze_issues(perspective: str, user_id: str = "local", document_id: str = "legacy"):
     """Review the selected user’s contract for possible issues."""
-    collection = _get_user_collection(user_id)
+    collection = _get_user_collection(user_id, document_id)
     if collection is None:
         raise ValueError("Please upload a PDF first.")
     perspective = perspective.strip().lower()
@@ -717,6 +824,41 @@ def _normalized_contract_text(text):
     return re.sub(r"\W+", "", text.casefold())
 
 
+class GroqRateLimitError(RuntimeError):
+    """Raised when Groq remains rate limited after automatic retries."""
+
+
+def _invoke_with_rate_limit_retry(prompt: str, max_attempts: int = 3):
+    """Retry Groq 429 responses after the wait suggested by the API."""
+    for attempt in range(max_attempts):
+        try:
+            return get_llm().invoke(prompt)
+        except Exception as exc:
+            message = str(exc)
+            lowered = message.lower()
+            status_code = getattr(exc, "status_code", None)
+            if status_code != 429 and "rate_limit_exceeded" not in lowered and "error code: 429" not in lowered:
+                raise
+
+            if attempt + 1 >= max_attempts:
+                raise GroqRateLimitError(
+                    "Groq is still at its token-per-minute limit. Wait a little and retry the comparison."
+                ) from exc
+
+            retry_after = None
+            response = getattr(exc, "response", None)
+            headers = getattr(response, "headers", {}) or {}
+            try:
+                retry_after = float(headers.get("retry-after"))
+            except (TypeError, ValueError):
+                pass
+
+            if retry_after is None:
+                wait_match = re.search(r"try again in\s+([0-9]+(?:\.[0-9]+)?)\s*s", message, re.I)
+                retry_after = float(wait_match.group(1)) if wait_match else min(4 * (2 ** attempt), 20)
+
+            time.sleep(max(0.25, retry_after) + 0.25)
+
 def _explain_clause_difference(clause_a, clause_b):
     prompt = f"""
 Compare the two full contract sections below. List every material change, including
@@ -730,14 +872,24 @@ Document A section {clause_a["clause_id"]}, page {clause_a["page"]}:
 Document B section {clause_b["clause_id"]}, page {clause_b["page"]}:
 {clause_b["text"]}
 """
-    answer = get_llm().invoke(prompt).content.strip()
+    answer = _invoke_with_rate_limit_retry(prompt).content.strip()
     return answer or "The wording differs. Compare both excerpts."
 
 
+def extract_comparison_sections(pdf_bytes):
+    """Extract comparable clauses and page references from a PDF."""
+    return _comparison_sections(pdf_bytes)
+
+
 def compare_documents(pdf_a, pdf_b, name_a, name_b):
-    """Compare two PDFs by clause/field identifiers; keep extracted text in request memory."""
-    sections_a = _comparison_sections(pdf_a)
-    sections_b = _comparison_sections(pdf_b)
+    """Compare two uploaded PDFs without persisting their extracted text."""
+    sections_a = extract_comparison_sections(pdf_a)
+    sections_b = extract_comparison_sections(pdf_b)
+    return compare_extracted_sections(sections_a, sections_b, name_a, name_b)
+
+
+def compare_extracted_sections(sections_a, sections_b, name_a, name_b):
+    """Compare pre-extracted clause data, including data loaded from the cache."""
     if len(sections_a) > 180 or len(sections_b) > 180:
         raise ValueError("This version supports up to 180 clauses or sections per PDF.")
 
@@ -769,14 +921,25 @@ def compare_documents(pdf_a, pdf_b, name_a, name_b):
         used_b.add(right["clause_id"])
 
     matched.sort(key=lambda pair: _comparison_order(pair[0]))
+    changed_pairs = [
+        (left, right)
+        for left, right in matched
+        if _normalized_contract_text(left["text"]) != _normalized_contract_text(right["text"])
+    ]
+
+    # Groq has a shared tokens-per-minute allowance. Run one explanation at
+    # a time and let the retry helper wait out temporary 429 responses.
+    difference_by_pair = {}
+    for left, right in changed_pairs:
+        difference_by_pair[(left["clause_id"], right["clause_id"])] = (
+            _explain_clause_difference(left, right)
+        )
+
     comparisons = []
-    for left, right in matched:
-        same = _normalized_contract_text(left["text"]) == _normalized_contract_text(right["text"])
-        if same:
-            continue
+    for left, right in changed_pairs:
         ocr_uncertain = left.get("possible_ocr_issue", False) or right.get("possible_ocr_issue", False)
         status = "Possible OCR issue" if ocr_uncertain else "Modified"
-        difference = _explain_clause_difference(left, right)
+        difference = difference_by_pair[(left["clause_id"], right["clause_id"])]
         if ocr_uncertain:
             difference = (
                 "OCR confidence is low or unavailable. Verify both source pages before "
@@ -805,5 +968,5 @@ def compare_documents(pdf_a, pdf_b, name_a, name_b):
         "comparisons": comparisons,
         "only_in_a": only_a,
         "only_in_b": only_b,
-        "storage": "Temporary in-memory comparison; clauses were not added to ChromaDB.",
+        "storage": "Extracted clauses are cached per user in PostgreSQL when configured, with an in-memory fallback.",
     }

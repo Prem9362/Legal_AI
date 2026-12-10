@@ -450,3 +450,10 @@
 @media (max-width: 700px) { .auth-page { padding: 14px; } .auth-layout { grid-template-columns: 1fr; min-height: 0; } .auth-intro { min-height: 230px; padding: 24px; } .auth-message { margin: 32px 0 24px; } .auth-message h1 { font-size: 30px; } .auth-card { padding: 28px 24px; } }
 .sign-out-btn { width: 100%; margin: 0; padding: 10px 12px; border-radius: 8px; background: transparent; color: #34445F; text-align: left; }
 .sign-out-btn:hover:not(:disabled) { background: #F4F7FE; color: #2D4F9A; }
+
+/* Previously indexed document picker */
+.saved-documents { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.saved-documents label { display: block; margin-bottom: 6px; color: var(--ink); font-size: 13px; font-weight: 600; }
+.saved-document-select { width: 100%; max-width: 100%; padding: 9px 10px; border: 1px solid #c5cbd8; border-radius: 8px; background: #fff; color: var(--ink); font: inherit; font-size: 13px; }
+#useSavedDocumentBtn { width: 100%; margin-top: 8px; padding: 9px 12px; font-size: 13px; }
+.sidebar { overflow-y: auto; }

@@ -36,7 +36,7 @@ From the project root, activate your Python environment and install dependencies
 python -m pip install -r backend/requirements.txt
 ```
 
-Set `GROQ_API_KEY` in `backend/.env`. To save original PDFs and use the Documents page, also set `DATABASE_URL` and make sure that PostgreSQL is running with the configured database created.
+Set `GROQ_API_KEY` in `backend/.env`. For chatbot answer and comparison extraction caching, start a Redis server and set `REDIS_URL` in `backend/.env` (local default: `redis://localhost:6379/0`). Redis is optional. If it is unavailable, comparison caching falls back to PostgreSQL and process memory; the chatbot still works but does not cache answers. To save original PDFs and use the Documents page, also set `DATABASE_URL` and make sure that PostgreSQL is running with the configured database created.
 
 Start the server:
 
@@ -60,8 +60,8 @@ Then open `http://127.0.0.1:8000`.
 
 PDF uploads are limited to 20 MB and 100 pages. The pipeline extracts selectable PDF text and uses Tesseract OCR for scanned pages. Set `TESSERACT_LANG` to choose another installed language. If PyMuPDF cannot locate Tesseract language data, set `TESSDATA_PREFIX` in `backend/.env` to the `tessdata` folder.
 
-ChromaDB stores searchable text chunks for RAG. PostgreSQL stores uploaded PDF bytes and issue review results when configured. Chat questions include the last five user/assistant exchanges as follow-up context.
+ChromaDB stores searchable text chunks for chatbot RAG. PostgreSQL stores uploaded PDF bytes, issue review results, and a durable cache of extracted comparison sections. Redis is used as a 24-hour cache for repeated chatbot answers and comparison extractions when available. If Redis is unavailable, comparison caching falls back to PostgreSQL and process memory; chatbot answers are generated normally without caching. Chat questions include the last five user/assistant exchanges as follow-up context.
 
-The project does not yet include login authentication.
+The project includes session-based login authentication. Set a stable SESSION_SECRET in backend/.env before running the app.
 
 

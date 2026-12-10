@@ -20,6 +20,7 @@ app.add_middleware(
     SessionMiddleware,
     secret_key=os.getenv("SESSION_SECRET") or secrets.token_urlsafe(32),
     session_cookie="legal_ai_session",
+    max_age=12 * 60 * 60,
     same_site="lax",
     https_only=os.getenv("COOKIE_SECURE", "false").lower() == "true",
 )
