@@ -3,7 +3,8 @@ import hashlib
 from collections import OrderedDict
 from threading import Lock
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from backend.api.dependencies import get_user_id
@@ -11,11 +12,17 @@ from backend.api.pdf_upload import read_and_validate_pdf
 from backend.services import document_pipeline as pipeline
 from backend.storage.postgres import (
     get_comparison_sections_cache,
+    get_uploaded_pdf_by_id,
     save_comparison_sections_cache,
 )
 from backend.storage.redis_cache import get_json_cache, set_json_cache
 
 router = APIRouter()
+
+
+class SavedCompareRequest(BaseModel):
+    document_a_id: int
+    document_b_id: int
 
 _CACHE_LIMIT = 24
 _MEMORY_CACHE = OrderedDict()
@@ -74,14 +81,7 @@ def _get_or_extract_sections(user_id: str, pdf_bytes: bytes):
     return sections
 
 
-@router.post("/api/compare")
-async def compare_documents(
-    file_a: UploadFile = File(...),
-    file_b: UploadFile = File(...),
-    user_id: str = Depends(get_user_id),
-):
-    pdf_a = await read_and_validate_pdf(file_a)
-    pdf_b = await read_and_validate_pdf(file_b)
+async def _compare_pdf_bytes(user_id: str, pdf_a: bytes, pdf_b: bytes, name_a: str, name_b: str):
     try:
         if pdf_a == pdf_b:
             sections_a = await run_in_threadpool(_get_or_extract_sections, user_id, pdf_a)
@@ -95,8 +95,8 @@ async def compare_documents(
             pipeline.compare_extracted_sections,
             sections_a,
             sections_b,
-            file_a.filename,
-            file_b.filename,
+            name_a,
+            name_b,
         )
     except pipeline.GroqRateLimitError as exc:
         raise HTTPException(status_code=429, detail=str(exc))
@@ -104,3 +104,71 @@ async def compare_documents(
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Document comparison failed: {exc}")
+
+
+@router.post("/api/compare")
+async def compare_documents(
+    file_a: UploadFile = File(...),
+    file_b: UploadFile = File(...),
+    user_id: str = Depends(get_user_id),
+):
+    pdf_a = await read_and_validate_pdf(file_a)
+    pdf_b = await read_and_validate_pdf(file_b)
+    return await _compare_pdf_bytes(user_id, pdf_a, pdf_b, file_a.filename, file_b.filename)
+
+
+@router.post("/api/compare-saved")
+async def compare_saved_documents(
+    body: SavedCompareRequest,
+    user_id: str = Depends(get_user_id),
+):
+    if body.document_a_id == body.document_b_id:
+        raise HTTPException(status_code=400, detail="Choose two different saved contracts.")
+
+    try:
+        saved_a = await run_in_threadpool(get_uploaded_pdf_by_id, body.document_a_id, user_id)
+        saved_b = await run_in_threadpool(get_uploaded_pdf_by_id, body.document_b_id, user_id)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Could not load the selected contracts: {exc}")
+
+    if not saved_a or not saved_b:
+        raise HTTPException(status_code=404, detail="One or both selected contracts were not found in your saved documents.")
+
+    pdf_a, name_a = saved_a
+    pdf_b, name_b = saved_b
+    return await _compare_pdf_bytes(user_id, pdf_a, pdf_b, name_a, name_b)
+
+
+@router.post("/api/compare-selection")
+async def compare_selected_sources(
+    document_a_id: int | None = Form(default=None),
+    document_b_id: int | None = Form(default=None),
+    file_a: UploadFile | None = File(default=None),
+    file_b: UploadFile | None = File(default=None),
+    user_id: str = Depends(get_user_id),
+):
+    """Compare saved PDFs and new uploads in any combination."""
+    if (document_a_id is None) == (file_a is None):
+        raise HTTPException(status_code=400, detail="For Version A, choose one saved contract or upload one PDF.")
+    if (document_b_id is None) == (file_b is None):
+        raise HTTPException(status_code=400, detail="For Version B, choose one saved contract or upload one PDF.")
+    if document_a_id is not None and document_a_id == document_b_id:
+        raise HTTPException(status_code=400, detail="Choose two different saved contracts.")
+
+    async def resolve_source(document_id, upload, version):
+        if document_id is not None:
+            try:
+                saved = await run_in_threadpool(get_uploaded_pdf_by_id, document_id, user_id)
+            except Exception as exc:
+                raise HTTPException(status_code=500, detail=f"Could not load saved Version {version}: {exc}") from exc
+            if not saved:
+                raise HTTPException(status_code=404, detail=f"Saved Version {version} was not found in your documents.")
+            return saved
+        pdf_bytes = await read_and_validate_pdf(upload)
+        return pdf_bytes, upload.filename or f"Version {version}.pdf"
+
+    (pdf_a, name_a), (pdf_b, name_b) = await asyncio.gather(
+        resolve_source(document_a_id, file_a, "A"),
+        resolve_source(document_b_id, file_b, "B"),
+    )
+    return await _compare_pdf_bytes(user_id, pdf_a, pdf_b, name_a, name_b)

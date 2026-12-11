@@ -1,22 +1,94 @@
 <!DOCTYPE html>
-<html lang="en"><head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Compare Documents</title>
-<link rel="stylesheet" href="/css/style.css?v=7"></head><body>
-<header class="nav"><div class="brand"><span class="logo">§</span> Legal AI Assistant</div><span class="tag">Document comparison</span></header>
-<main class="compare-layout"><section class="card compare-card">
-<h2>Compare two contracts</h2>
-<p class="muted">Upload two PDFs to find related sections, changes, and sections found in only one document. Scanned pages are read with OCR.</p>
-<p class="page-note">Each PDF must be 20 MB or smaller and have no more than 100 pages.</p>
-<form id="compareForm"><div class="compare-upload-grid">
-<label class="compare-upload"><strong>Document A</strong><span>Choose the first PDF</span><input type="file" id="fileA" accept=".pdf,application/pdf" required><span class="compare-filename" id="nameA">No file selected</span></label>
-<label class="compare-upload"><strong>Document B</strong><span>Choose the second PDF</span><input type="file" id="fileB" accept=".pdf,application/pdf" required><span class="compare-filename" id="nameB">No file selected</span></label>
-</div><button class="btn" id="compareBtn" type="submit">Compare documents</button></form>
-<p class="status" id="compareStatus">Comparison is temporary; documents are not added to ChromaDB.</p>
-<section id="compareResults" class="compare-results" hidden><h3>Changes found</h3><p id="changeSummary" class="page-note"></p><h3>Modified clauses</h3><div id="matchedList"></div>
-<div class="compare-unmatched-grid"><section><h3>Removed from Document B (in A only)</h3><div id="onlyA"></div></section><section><h3>Added to Document B (in B only)</h3><div id="onlyB"></div></section></div></section>
-<div class="summary-actions"><a class="btn" href="/upload">Back to contract chat</a></div></section></main>
-<script src="/js/shell.js?v=7"></script><script src="/js/compare.js"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Compare versions | Legal AI Assistant</title>
+  <link rel="stylesheet" href="/css/style.css?v=9">
+</head>
+<body class="compare-page">
+  <header class="nav">
+    <div class="brand"><span class="logo">§</span> Legal AI Assistant</div>
+    <span class="tag">Contract review</span>
+  </header>
 
+  <main class="compare-layout">
+    <section class="card compare-card">
+      <header class="compare-page-header">
+        <div>
+          <p class="compare-eyebrow">VERSION REVIEW</p>
+          <h1>Compare versions</h1>
+          <p class="compare-subtitle">See what changed between contracts, with the source text beside each result.</p>
+        </div>
+        <div class="compare-mode"><span class="compare-mode-icon">A/B</span><span>Side-by-side review</span></div>
+      </header>
 
+      <div class="compare-instructions">
+        <span class="compare-instructions-mark">i</span>
+        <p>For each version, choose a saved contract or upload a PDF. You can mix saved and new documents.</p>
+      </div>
 
+      <form id="compareForm">
+        <div class="compare-select-grid">
+          <div class="compare-select-card compare-select-a">
+            <span class="compare-version-letter">A</span>
+            <div class="compare-select-content">
+              <span class="compare-select-heading"><strong>Version A</strong><span>Older version</span></span>
+              <label class="compare-field-label" for="documentA">Choose a saved contract</label>
+              <select id="documentA"><option value="">Loading saved contracts…</option></select>
+              <span class="compare-or">or upload a new PDF</span>
+              <input class="compare-file-input" id="fileA" type="file" accept=".pdf,application/pdf" aria-label="Upload PDF for Version A">
+              <span class="compare-select-footnote">Use one source for this version.</span>
+            </div>
+          </div>
+          <div class="compare-select-card compare-select-b">
+            <span class="compare-version-letter">B</span>
+            <div class="compare-select-content">
+              <span class="compare-select-heading"><strong>Version B</strong><span>Newer version</span></span>
+              <label class="compare-field-label" for="documentB">Choose a saved contract</label>
+              <select id="documentB"><option value="">Loading saved contracts…</option></select>
+              <span class="compare-or">or upload a new PDF</span>
+              <input class="compare-file-input" id="fileB" type="file" accept=".pdf,application/pdf" aria-label="Upload PDF for Version B">
+              <span class="compare-select-footnote">Use one source for this version.</span>
+            </div>
+          </div>
+        </div>
+        <div class="compare-form-footer">
+          <p class="compare-cache-note">Saved PDFs are reused. New uploads must be PDF files, up to 20 MB and 100 pages.</p>
+          <button class="btn" id="compareBtn" type="submit" disabled>Compare versions <span aria-hidden="true">→</span></button>
+        </div>
+      </form>
+
+      <p class="status" id="compareStatus" role="status">Choose a saved contract or upload a PDF for each version.</p>
+
+      <section id="compareResults" class="compare-results" hidden>
+        <header class="compare-results-header">
+          <div><p class="compare-eyebrow">REVIEW SUMMARY</p><h2>Changes found</h2></div>
+          <span class="compare-results-note">Only changed sections are shown</span>
+        </header>
+        <div id="changeSummary" class="change-summary" aria-label="Comparison totals"></div>
+
+        <section class="compare-result-section">
+          <div class="compare-section-heading"><span class="compare-section-number">01</span><div><h3>Modified clauses</h3><p>Compare the original and updated wording side by side.</p></div></div>
+          <div id="matchedList" class="compare-matched-list"></div>
+        </section>
+
+        <div class="compare-unmatched-grid">
+          <section class="compare-unmatched-panel compare-removed-panel">
+            <div class="compare-section-heading"><span class="compare-section-number">02</span><div><h3>Removed from Version B</h3><p>Sections present only in Version A.</p></div></div>
+            <div id="onlyA"></div>
+          </section>
+          <section class="compare-unmatched-panel compare-added-panel">
+            <div class="compare-section-heading"><span class="compare-section-number">03</span><div><h3>Added to Version B</h3><p>Sections present only in Version B.</p></div></div>
+            <div id="onlyB"></div>
+          </section>
+        </div>
+      </section>
+
+      <div class="summary-actions"><a class="btn compare-back-link" href="/upload">Back to contract chat</a></div>
+    </section>
+  </main>
+  <script src="/js/shell.js?v=7"></script>
+  <script src="/js/compare.js?v=4"></script>
+</body>
+</html>

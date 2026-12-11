@@ -112,6 +112,30 @@ def get_uploaded_pdf(filename: str, user_id: str = "local"):
         row = cursor.fetchone()
         cursor.close()
     return row[0] if row else None
+
+def get_uploaded_pdf_by_id(record_id: int, user_id: str = "local"):
+    """Return a saved PDF by its row ID, restricted to its owner."""
+    database_url = os.getenv("DATABASE_URL")
+    if not database_url:
+        return None
+
+    url = urlparse(database_url)
+    with pg8000.connect(
+        user=unquote(url.username),
+        password=unquote(url.password),
+        host=url.hostname,
+        port=url.port or 5432,
+        database=url.path.lstrip("/"),
+    ) as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT file_data, filename FROM uploaded_documents WHERE id = %s AND user_id = %s",
+            (record_id, user_id),
+        )
+        row = cursor.fetchone()
+        cursor.close()
+    return (row[0], row[1]) if row else None
+
 def list_uploaded_documents(user_id: str = "local"):
     """Return saved document names and upload dates, or None when PostgreSQL is unset."""
     database_url = os.getenv("DATABASE_URL")
