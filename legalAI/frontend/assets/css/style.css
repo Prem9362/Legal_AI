@@ -319,6 +319,13 @@
   overflow-x: auto;
 }
 .flags-actions { margin-top: 24px; }
+.email-report { margin-top: 28px; padding-top: 22px; border-top: 1px solid #E4E9F1; }
+.email-report-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px 14px; max-width: 680px; }
+.email-report-form label { grid-column: 1 / -1; margin-bottom: -7px; color: #52617A; font-size: 13px; font-weight: 600; }
+.email-report-form input { min-width: 0; width: 100%; padding: 12px 13px; border: 1px solid #CBD5E5; border-radius: 9px; background: #FFFFFF; color: #24334E; font: inherit; font-size: 14px; }
+.email-report-form input:focus { outline: 3px solid rgba(67, 103, 199, .15); border-color: #6480C8; }
+.email-report-form .btn { min-height: 43px; white-space: nowrap; }
+@media (max-width: 520px) { .email-report-form { grid-template-columns: 1fr; } .email-report-form .btn { width: 100%; } }
 
 
 /* ---------- document comparison page ---------- */

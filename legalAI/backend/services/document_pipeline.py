@@ -898,6 +898,60 @@ Document B section {clause_b["clause_id"]}, page {clause_b["page"]}:
     return answer or "The wording differs. Compare both excerpts."
 
 
+def _explain_clause_differences(changed_pairs, batch_size=4):
+    """Explain several changed clauses in fewer Groq requests."""
+    if len(changed_pairs) == 1:
+        left, right = changed_pairs[0]
+        return [_explain_clause_difference(left, right)]
+
+    explanations = []
+    for start in range(0, len(changed_pairs), batch_size):
+        batch = changed_pairs[start:start + batch_size]
+        sections = []
+        for index, (left, right) in enumerate(batch, start=1):
+            sections.append(
+                f"ITEM {index}\n"
+                f"Document A section {left['clause_id']}, page {left['page']}:\n"
+                f"{left['text']}\n"
+                f"Document B section {right['clause_id']}, page {right['page']}:\n"
+                f"{right['text']}"
+            )
+        prompt = f"""
+Compare each numbered item independently. For every item, identify all material changes,
+including changed numbers, dates, deadlines, amounts, removed wording, and which party
+holds a right. Ignore line wrapping and punctuation. Use only that item's quoted section
+text. If OCR noise may explain a difference, say it needs source-page review. Do not
+invent details. Keep each explanation to one or two clear sentences.
+
+Return only valid JSON in this exact shape:
+{{"differences": [{{"item": 1, "difference": "..."}}]}}
+Include exactly one result for every item, using its ITEM number.
+
+{chr(10).join(sections)}
+"""
+        raw = _invoke_with_rate_limit_retry(prompt).content.strip()
+        fence = chr(96) * 3
+        if raw.startswith(fence):
+            raw = raw.split("\n", 1)[-1].rsplit(fence, 1)[0].strip()
+        try:
+            parsed = json.loads(raw)
+            items = parsed.get("differences", []) if isinstance(parsed, dict) else []
+            by_index = {
+                item.get("item"): item.get("difference", "").strip()
+                for item in items
+                if isinstance(item, dict) and isinstance(item.get("item"), int)
+            }
+        except (json.JSONDecodeError, AttributeError, TypeError):
+            by_index = {}
+
+        for index, (left, right) in enumerate(batch, start=1):
+            explanation = by_index.get(index)
+            if not explanation:
+                explanation = _explain_clause_difference(left, right)
+            explanations.append(explanation)
+    return explanations
+
+
 def extract_comparison_sections(pdf_bytes):
     """Extract comparable clauses and page references from a PDF."""
     return _comparison_sections(pdf_bytes)
@@ -949,13 +1003,13 @@ def compare_extracted_sections(sections_a, sections_b, name_a, name_b):
         if _normalized_contract_text(left["text"]) != _normalized_contract_text(right["text"])
     ]
 
-    # Groq has a shared tokens-per-minute allowance. Run one explanation at
-    # a time and let the retry helper wait out temporary 429 responses.
-    difference_by_pair = {}
-    for left, right in changed_pairs:
-        difference_by_pair[(left["clause_id"], right["clause_id"])] = (
-            _explain_clause_difference(left, right)
-        )
+    # Group changed clauses to reduce separate API round trips while keeping
+    # each explanation tied to its own section pair.
+    explanations = _explain_clause_differences(changed_pairs)
+    difference_by_pair = {
+        (left["clause_id"], right["clause_id"]): explanation
+        for (left, right), explanation in zip(changed_pairs, explanations)
+    }
 
     comparisons = []
     for left, right in changed_pairs:

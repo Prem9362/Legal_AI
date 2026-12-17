@@ -38,6 +38,20 @@ python -m pip install -r backend/requirements.txt
 
 Set `GROQ_API_KEY` in `backend/.env`. For chatbot answer and comparison extraction caching, start a Redis server and set `REDIS_URL` in `backend/.env` (local default: `redis://localhost:6379/0`). Redis is optional. If it is unavailable, comparison caching falls back to PostgreSQL and process memory; the chatbot still works but does not cache answers. To save original PDFs and use the Documents page, also set `DATABASE_URL` and make sure that PostgreSQL is running with the configured database created.
 
+To email an issue review, configure SMTP in `backend/.env` (the app starts without it; email sending stays unavailable until configured):
+
+```env
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USERNAME=your-email@gmail.com
+SMTP_PASSWORD=your-provider-app-password
+SMTP_FROM_EMAIL=your-email@gmail.com
+SMTP_USE_SSL=false
+SMTP_USE_STARTTLS=true
+```
+
+Keep the SMTP password private and never commit `backend/.env`. The issue-review page pre-fills the signed-in account email as the recipient; you can edit it before pressing **Email report**. Sending requires that explicit button click. The Python MCP server runs locally over stdio and uses the SMTP settings above; Node.js is not required.
+
 Start the server:
 
 ```bat

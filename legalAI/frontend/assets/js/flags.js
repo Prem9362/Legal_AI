@@ -6,6 +6,19 @@ const results = document.getElementById("flagsResults");
 const list = document.getElementById("flagsList");
 const valuesPanel = document.getElementById("valuesPanel");
 const valuesEl = document.getElementById("keyValues");
+const emailPanel = document.getElementById("emailReportPanel");
+const emailForm = document.getElementById("emailReportForm");
+const emailRecipient = document.getElementById("reportRecipient");
+const emailButton = document.getElementById("emailReportBtn");
+const emailStatus = document.getElementById("emailReportStatus");
+let currentReport = null;
+
+fetch("/api/auth/me")
+  .then((response) => response.ok ? response.json() : null)
+  .then((data) => {
+    if (data?.user?.email && !emailRecipient.value) emailRecipient.value = data.user.email;
+  })
+  .catch(() => {});
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -24,6 +37,9 @@ form.addEventListener("submit", async (event) => {
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.detail || "Issue review failed.");
+    currentReport = data;
+    emailPanel.hidden = false;
+    emailStatus.textContent = "";
 
     const labels = { High: "High priority", Medium: "Medium priority", Low: "Low priority" };
     (data.flags || []).forEach((flag) => {
@@ -90,5 +106,34 @@ form.addEventListener("submit", async (event) => {
     statusEl.className = "status err";
   } finally {
     reviewBtn.disabled = false;
+  }
+});
+
+emailForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!currentReport) return;
+  emailButton.disabled = true;
+  emailStatus.textContent = "Sending the report...";
+  emailStatus.className = "status";
+
+  try {
+    const response = await fetch("/api/flags/email-report", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        recipient: emailRecipient.value.trim(),
+        perspective: perspective.value,
+        flags: currentReport.flags || []
+      })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "Email could not be sent.");
+    emailStatus.textContent = data.message || "Report sent.";
+    emailStatus.className = "status ok";
+  } catch (error) {
+    emailStatus.textContent = error.message || "Email could not be sent.";
+    emailStatus.className = "status err";
+  } finally {
+    emailButton.disabled = false;
   }
 });

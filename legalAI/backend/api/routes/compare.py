@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import json
 from collections import OrderedDict
 from threading import Lock
 
@@ -27,6 +28,8 @@ class SavedCompareRequest(BaseModel):
 _CACHE_LIMIT = 24
 _MEMORY_CACHE = OrderedDict()
 _MEMORY_CACHE_LOCK = Lock()
+_COMPARISON_RESULT_CACHE = OrderedDict()
+_COMPARISON_RESULT_CACHE_LIMIT = 24
 
 
 def _comparison_content_hash(pdf_bytes: bytes) -> str:
@@ -37,6 +40,56 @@ def _comparison_content_hash(pdf_bytes: bytes) -> str:
 def _redis_cache_key(user_id: str, content_hash: str) -> str:
     user_key = hashlib.sha256(str(user_id).encode("utf-8")).hexdigest()[:24]
     return f"comparison:sections:v1:{user_key}:{content_hash}"
+
+
+def _comparison_result_cache_key(user_id, pdf_a, pdf_b, name_a, name_b):
+    """Build an ordered, user-specific key for a completed PDF comparison."""
+    payload = json.dumps(
+        {
+            "user_id": str(user_id),
+            "hash_a": _comparison_content_hash(pdf_a),
+            "hash_b": _comparison_content_hash(pdf_b),
+            "name_a": name_a or "Version A.pdf",
+            "name_b": name_b or "Version B.pdf",
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    return f"comparison:result:v1:{digest}"
+
+
+def _remember_comparison_result(cache_key, result):
+    with _MEMORY_CACHE_LOCK:
+        _COMPARISON_RESULT_CACHE[cache_key] = result
+        _COMPARISON_RESULT_CACHE.move_to_end(cache_key)
+        while len(_COMPARISON_RESULT_CACHE) > _COMPARISON_RESULT_CACHE_LIMIT:
+            _COMPARISON_RESULT_CACHE.popitem(last=False)
+
+
+def _get_cached_comparison_result(cache_key):
+    with _MEMORY_CACHE_LOCK:
+        cached = _COMPARISON_RESULT_CACHE.get(cache_key)
+        if cached is not None:
+            _COMPARISON_RESULT_CACHE.move_to_end(cache_key)
+            return cached
+
+    cached = get_json_cache(cache_key)
+    if (
+        isinstance(cached, dict)
+        and isinstance(cached.get("comparisons"), list)
+        and isinstance(cached.get("only_in_a"), list)
+        and isinstance(cached.get("only_in_b"), list)
+    ):
+        _remember_comparison_result(cache_key, cached)
+        return cached
+    return None
+
+
+def _cache_comparison_result(cache_key, result):
+    _remember_comparison_result(cache_key, result)
+    set_json_cache(cache_key, result)
 
 
 def _remember_sections(cache_key, sections):
@@ -83,6 +136,13 @@ def _get_or_extract_sections(user_id: str, pdf_bytes: bytes):
 
 async def _compare_pdf_bytes(user_id: str, pdf_a: bytes, pdf_b: bytes, name_a: str, name_b: str):
     try:
+        result_cache_key = _comparison_result_cache_key(
+            user_id, pdf_a, pdf_b, name_a, name_b
+        )
+        cached_result = _get_cached_comparison_result(result_cache_key)
+        if cached_result is not None:
+            return cached_result
+
         if pdf_a == pdf_b:
             sections_a = await run_in_threadpool(_get_or_extract_sections, user_id, pdf_a)
             sections_b = sections_a
@@ -91,13 +151,15 @@ async def _compare_pdf_bytes(user_id: str, pdf_a: bytes, pdf_b: bytes, name_a: s
                 run_in_threadpool(_get_or_extract_sections, user_id, pdf_a),
                 run_in_threadpool(_get_or_extract_sections, user_id, pdf_b),
             )
-        return await run_in_threadpool(
+        result = await run_in_threadpool(
             pipeline.compare_extracted_sections,
             sections_a,
             sections_b,
             name_a,
             name_b,
         )
+        _cache_comparison_result(result_cache_key, result)
+        return result
     except pipeline.GroqRateLimitError as exc:
         raise HTTPException(status_code=429, detail=str(exc))
     except ValueError as exc:

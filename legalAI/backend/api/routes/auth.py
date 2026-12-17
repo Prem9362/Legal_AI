@@ -5,7 +5,11 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from backend.services.auth import hash_password, verify_password
-from backend.storage.postgres import create_auth_user, get_auth_user_by_email
+from backend.storage.postgres import (
+    create_auth_user,
+    get_auth_user_by_email,
+    get_auth_user_by_id,
+)
 
 router = APIRouter()
 
@@ -77,3 +81,17 @@ def login(body: LoginRequest, request: Request):
 def logout(request: Request):
     request.session.clear()
     return {"message": "Logged out."}
+
+
+@router.get("/api/auth/me")
+def current_user(request: Request):
+    user_id = request.session.get("user_id")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Please sign in.")
+    try:
+        user = get_auth_user_by_id(str(user_id))
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Account storage is unavailable.") from exc
+    if not user:
+        raise HTTPException(status_code=401, detail="Please sign in again.")
+    return {"user": user}

@@ -39,6 +39,17 @@
       <section id="flagsResults" class="flags-results" hidden>
         <h3>Findings, highest priority first</h3>
         <div id="flagsList"></div>
+
+        <section id="emailReportPanel" class="email-report" hidden>
+          <h3>Email this review</h3>
+          <p class="muted">Send these findings and their contract evidence to an email address.</p>
+          <form id="emailReportForm" class="email-report-form">
+            <label for="reportRecipient">Recipient email</label>
+            <input id="reportRecipient" name="recipient" type="email" required maxlength="254" autocomplete="email">
+            <button class="btn" id="emailReportBtn" type="submit">Email report</button>
+          </form>
+          <p class="status" id="emailReportStatus" aria-live="polite"></p>
+        </section>
       </section>
 
       <div class="flags-actions">
@@ -47,7 +58,7 @@
     </section>
   </main>
 
-  <script src="/js/shell.js?v=7"></script><script src="/js/flags.js"></script>
+  <script src="/js/shell.js?v=7"></script><script src="/js/flags.js?v=2"></script>
 </body>
 </html>
 

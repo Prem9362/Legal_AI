@@ -380,3 +380,26 @@ def get_auth_user_by_email(email: str):
     if not row:
         return None
     return {"id": row[0], "email": row[1], "password_hash": row[2]}
+
+
+def get_auth_user_by_id(user_id: str):
+    """Return a user's public account details for the signed-in session."""
+    database_url = os.getenv("DATABASE_URL")
+    if not database_url:
+        raise RuntimeError("DATABASE_URL is required to look up an account.")
+
+    url = urlparse(database_url)
+    with pg8000.connect(
+        user=unquote(url.username),
+        password=unquote(url.password),
+        host=url.hostname,
+        port=url.port or 5432,
+        database=url.path.lstrip("/"),
+    ) as conn:
+        cursor = conn.cursor()
+        _ensure_auth_users_table(cursor)
+        cursor.execute("SELECT id, email FROM auth_users WHERE id = %s", (user_id,))
+        row = cursor.fetchone()
+        cursor.close()
+
+    return {"id": row[0], "email": row[1]} if row else None
