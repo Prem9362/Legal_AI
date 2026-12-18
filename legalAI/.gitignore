@@ -4,3 +4,4 @@ __pycache__/
 .venv/
 venv/
 backend/database/chroma_db/
+backend/database/gmail_mcp_oauth_tokens/

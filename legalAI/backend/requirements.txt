@@ -11,3 +11,4 @@ PyMuPDF
 itsdangerous
 redis
 langchain[mcp]>=1.4.0,<2
+py-key-value-aio[disk,wrappers-encryption]>=0.5.0

@@ -1,3 +1,4 @@
+import logging
 import re
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -8,6 +9,7 @@ from backend.integrations.gmail_agent import send_issue_report_with_agent
 from backend.services import document_pipeline as pipeline
 from backend.storage.postgres import save_contract_flags
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
@@ -114,11 +116,12 @@ async def email_issue_report(
     except ValueError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
+        logger.exception("Gmail MCP issue-report send failed")
         raise HTTPException(
             status_code=502,
             detail=(
-                "Email could not be sent. Check Gmail MCP OAuth setup and the "
-                "Google account connection."
+                "Email could not be sent. Check the backend console for the "
+                "Gmail MCP error details."
             ),
         ) from exc
 

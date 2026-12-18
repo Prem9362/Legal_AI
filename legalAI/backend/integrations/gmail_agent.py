@@ -1,16 +1,22 @@
 """Use a LangChain ReAct agent with Google's Gmail MCP send tool."""
 
+import logging
 import os
 from functools import lru_cache
+from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastmcp import Client
 from fastmcp.client.auth import OAuth
 from fastmcp.client.elicitation import ElicitResult
 from langchain.agents import create_agent
 from langchain.mcp import MCPAdapter
+from mcp.shared.exceptions import MCPError
 
 from backend.services.document_pipeline import get_llm
 
+
+logger = logging.getLogger(__name__)
 
 GMAIL_MCP_URL = os.getenv(
     "GMAIL_MCP_URL",
@@ -18,18 +24,94 @@ GMAIL_MCP_URL = os.getenv(
 )
 
 
+def _safe_mcp_error_data(data):
+    """Keep only non-content status fields from the remote server error."""
+    safe_keys = {"code", "error_code", "http_status", "status", "reason", "type"}
+
+    def safe_fields(values):
+        result = {}
+        for key, value in values.items():
+            normalized_key = str(key).lower()
+            if normalized_key in safe_keys and isinstance(value, (str, int, float, bool)):
+                result[str(key)] = str(value)[:120]
+            elif normalized_key == "error" and isinstance(value, dict):
+                result.update(safe_fields(value))
+            elif normalized_key == "error" and isinstance(value, str):
+                compact = value.replace("_", "").replace("-", "").replace(".", "")
+                if len(value) <= 80 and value.isascii() and compact.isalnum():
+                    result["error"] = value
+        return result
+
+    if isinstance(data, dict):
+        return safe_fields(data) or {"available_keys": sorted(map(str, data.keys()))[:12]}
+    if data is None:
+        return None
+    return {"data_type": type(data).__name__}
+
+
+class GmailOAuth(OAuth):
+    """Handle Google's root-issuer slash inconsistency in MCP metadata."""
+
+    def _expected_issuer(self) -> str:
+        expected = super()._expected_issuer()
+        parsed = urlsplit(expected)
+        if (
+            parsed.scheme == "https"
+            and parsed.hostname == "accounts.google.com"
+            and parsed.port is None
+            and parsed.path in ("", "/")
+            and not parsed.query
+            and not parsed.fragment
+        ):
+            return "https://accounts.google.com"
+        return expected
+
+
+def _persistent_token_storage(client_secret: str):
+    """Persist encrypted Gmail OAuth tokens between backend restarts."""
+    try:
+        from key_value.aio.stores.disk import DiskStore
+        from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
+    except ImportError as exc:
+        raise RuntimeError(
+            "Persistent Gmail OAuth storage is missing. Install backend/requirements.txt."
+        ) from exc
+
+    token_dir = Path(__file__).resolve().parents[1] / "database" / "gmail_mcp_oauth_tokens"
+    return FernetEncryptionWrapper(
+        key_value=DiskStore(directory=token_dir),
+        source_material=client_secret,
+        salt="legal-ai-gmail-mcp-oauth-token-store-v1",
+    )
+
+
 @lru_cache(maxsize=1)
 def _get_oauth_provider():
-    """Reuse OAuth token state while this FastAPI process remains running."""
+    """Reuse encrypted OAuth tokens across backend restarts."""
     client_id = os.getenv("GMAIL_MCP_OAUTH_CLIENT_ID")
+    client_secret = os.getenv("GMAIL_MCP_OAUTH_CLIENT_SECRET")
     if not client_id:
         raise ValueError(
             "Gmail MCP is not configured. Add GMAIL_MCP_OAUTH_CLIENT_ID "
             "to backend/.env after creating a Google OAuth client."
         )
-    return OAuth(
+    if not client_secret:
+        raise ValueError(
+            "Persistent Gmail OAuth storage needs GMAIL_MCP_OAUTH_CLIENT_SECRET "
+            "in backend/.env."
+        )
+    return GmailOAuth(
         client_id=client_id,
-        client_secret=os.getenv("GMAIL_MCP_OAUTH_CLIENT_SECRET") or None,
+        client_secret=client_secret,
+        issuer="https://accounts.google.com",
+        callback_host="127.0.0.1",
+        scopes=[
+            "https://www.googleapis.com/auth/gmail.send",
+            "openid",
+            "email",
+            "offline_access",
+        ],
+        token_storage=_persistent_token_storage(client_secret),
     )
 
 
@@ -53,7 +135,15 @@ async def send_issue_report_with_agent(recipient: str, subject: str, report: str
         elicitation_handler=_approve_one_user_requested_send,
     )
     async with MCPAdapter(client) as adapter:
-        available_tools = await adapter.list_tools()
+        try:
+            available_tools = await adapter.list_tools()
+        except MCPError as exc:
+            logger.error(
+                "Gmail MCP tools/list rejected: code=%s safe_data=%r",
+                exc.code,
+                _safe_mcp_error_data(exc.data),
+            )
+            raise
         send_tool = next(
             (tool for tool in available_tools if tool.name.endswith("send_message")),
             None,
@@ -70,28 +160,37 @@ async def send_issue_report_with_agent(recipient: str, subject: str, report: str
             system_prompt=(
                 "You are a narrowly scoped email-sending agent. The user has already "
                 "clicked the Email report button. Send the provided report exactly as "
-                "given, to the exact recipient, with the exact subject. Do not rewrite, "
-                "summarize, or add claims. Call the send_message tool exactly once. "
-                "If the tool fails, report failure; never claim an email was sent unless "
-                "the tool call succeeded."
+                "given, to the exact recipient, with the exact subject. Call send_message "
+                "once using to as a one-item list, subject as the supplied string, and "
+                "body as the supplied plain text. Do not add cc, bcc, or attachments. "
+                "Do not rewrite, summarize, or add claims. If sending fails or is denied, "
+                "stop immediately; never retry or claim success."
             ),
         )
-        result = await agent.ainvoke(
-            {
-                "messages": [
-                    {
-                        "role": "user",
-                        "content": (
-                            "Send this issue review.\n"
-                            f"Recipient: {recipient}\n"
-                            f"Subject: {subject}\n"
-                            "Plain-text body (preserve exactly):\n"
-                            f"{report}"
-                        ),
-                    }
-                ]
-            }
-        )
+        try:
+            result = await agent.ainvoke(
+                {
+                    "messages": [
+                        {
+                            "role": "user",
+                            "content": (
+                                "Send this issue review.\n"
+                                f"Recipient: {recipient}\n"
+                                f"Subject: {subject}\n"
+                                "Plain-text body (preserve exactly):\n"
+                                f"{report}"
+                            ),
+                        }
+                    ]
+                }
+            )
+        except MCPError as exc:
+            logger.error(
+                "Gmail MCP send_message failed: code=%s safe_data=%r",
+                exc.code,
+                _safe_mcp_error_data(exc.data),
+            )
+            raise
 
         tool_messages = [
             message
