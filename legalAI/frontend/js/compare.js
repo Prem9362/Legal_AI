@@ -38,7 +38,7 @@ form.addEventListener("submit", async (event) => {
   matchedList.replaceChildren(); onlyA.replaceChildren(); onlyB.replaceChildren();
   const body = new FormData(); body.append("file_a", fileA.files[0]); body.append("file_b", fileB.files[0]);
   try {
-    const response = await fetch("/api/compare", {method: "POST", body});
+    const response = await fetch("/api/compare-selection", {method: "POST", body});
     const data = await response.json(); if (!response.ok) throw new Error(data.detail || "Comparison failed.");
     const comparisonRows = data.comparisons || [];
     const addedRows = data.only_in_b || [];

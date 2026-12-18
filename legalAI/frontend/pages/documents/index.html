@@ -1,25 +1,36 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Documents | Legal AI Assistant</title>
-  <link rel="stylesheet" href="/css/style.css?v=7">
+  <title>My Documents | Legal AI</title>
+  <link rel="stylesheet" href="/css/style.css?v=legal1">
 </head>
 <body>
-  <header class="nav"><div class="brand"><span class="logo">§</span> Legal AI Assistant</div><a class="btn" href="/upload">Upload a contract</a></header>
-  <main class="summary-layout">
-    <section class="card summary-card">
-      <h1>Documents</h1><p class="muted">Contracts saved to your PostgreSQL database.</p>
-      <div id="documentList" class="document-list">Loading…</div>
-      <a class="btn feature-link" href="/dashboard">Dashboard</a><p id="documentsStatus" class="status"></p>
+  <main class="workspace">
+    <div class="page-heading">
+      <div>
+        <p class="eyebrow">YOUR LIBRARY</p>
+        <h1>My documents</h1>
+        <p class="muted">Contracts saved to your workspace.</p>
+      </div>
+      <a class="btn" href="/upload">＋ &nbsp;Upload a document</a>
+    </div>
+
+    <section class="documents-library" aria-labelledby="documentsHeading">
+      <div class="section-heading">
+        <div>
+          <h2 id="documentsHeading">Saved documents</h2>
+          <p class="muted">Open a PDF or remove it from your workspace.</p>
+        </div>
+      </div>
+      <div id="documentList" class="document-list" aria-live="polite">
+        <div class="document-loading"><span class="skeleton-line"></span><span class="skeleton-line short"></span></div>
+      </div>
+      <p id="documentsStatus" class="status" role="status" aria-live="polite"></p>
     </section>
   </main>
-  <script src="/js/shell.js?v=7"></script><script src="/js/documents.js?v=3"></script>
+  <script src="/js/shell.js?v=legal1"></script>
+  <script src="/js/documents.js?v=3"></script>
 </body>
 </html>
-
-
-
-
-

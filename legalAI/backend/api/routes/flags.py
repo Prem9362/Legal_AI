@@ -1,12 +1,10 @@
 import re
-import sys
-from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from mcp import Client, StdioServerParameters
 
 from backend.api.dependencies import get_active_document_id, get_user_id
+from backend.integrations.gmail_agent import send_issue_report_with_agent
 from backend.services import document_pipeline as pipeline
 from backend.storage.postgres import save_contract_flags
 
@@ -35,7 +33,6 @@ class EmailReportRequest(BaseModel):
 @router.post("/api/flags")
 def flag_contract(
     body: FlagRequest,
-    request: Request,
     user_id: str = Depends(get_user_id),
     document_id: str = Depends(get_active_document_id),
 ):
@@ -106,38 +103,23 @@ async def email_issue_report(
         ])
     lines.extend(["", "AI-assisted review for consideration, not legal advice."])
     report = "\n".join(lines)
-    server = StdioServerParameters(
-        command=sys.executable,
-        args=["-m", "backend.integrations.email_server"],
-        cwd=str(Path(__file__).resolve().parents[3]),
-    )
-
     try:
-        async with Client(server) as client:
-            result = await client.call_tool(
-                "send_issue_report",
-                {
-                    "recipient": body.recipient.strip(),
-                    "subject": f"[Legal AI] Issue review: {document['filename']}",
-                    "report": report,
-                },
-            )
-        if result.is_error:
-            details = " ".join(
-                item.text for item in result.content if hasattr(item, "text")
-            )
-            if "Email is not configured" in details:
-                raise HTTPException(status_code=503, detail=details)
-            raise HTTPException(
-                status_code=502,
-                detail="Email could not be sent. Check your SMTP settings in backend/.env.",
-            )
+        await send_issue_report_with_agent(
+            recipient=body.recipient.strip(),
+            subject=f"[Legal AI] Issue review: {document['filename']}",
+            report=report,
+        )
     except HTTPException:
         raise
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=502,
-            detail="Email could not be sent. Check your SMTP settings in backend/.env.",
+            detail=(
+                "Email could not be sent. Check Gmail MCP OAuth setup and the "
+                "Google account connection."
+            ),
         ) from exc
 
     return {"message": "Issue review email sent successfully."}

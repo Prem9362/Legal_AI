@@ -263,7 +263,7 @@ def answer_question(question: str, history=None, user_id: str = "local", documen
 
     cache_payload = json.dumps(
         {
-            "version": 1,
+            "version": 2,
             "model": MODEL_NAME,
             "user_id": str(user_id),
             "document_id": str(document_id),
@@ -274,7 +274,7 @@ def answer_question(question: str, history=None, user_id: str = "local", documen
         sort_keys=True,
         separators=(",", ":"),
     )
-    cache_key = "chat:answer:v1:" + hashlib.sha256(
+    cache_key = "chat:answer:v2:" + hashlib.sha256(
         cache_payload.encode("utf-8")
     ).hexdigest()
     cached = get_json_cache(cache_key)
@@ -302,6 +302,7 @@ def answer_question(question: str, history=None, user_id: str = "local", documen
         - If the context does not contain enough information to answer,
         reply exactly: "Answer Not found in given context."
         - Keep answers concise and easy to understand.
+        - Use plain text only. Do not use Markdown markers, headings, or bullet symbols.
 
         Past conversation:
         {chat_text}
@@ -955,13 +956,6 @@ Include exactly one result for every item, using its ITEM number.
 def extract_comparison_sections(pdf_bytes):
     """Extract comparable clauses and page references from a PDF."""
     return _comparison_sections(pdf_bytes)
-
-
-def compare_documents(pdf_a, pdf_b, name_a, name_b):
-    """Compare two uploaded PDFs without persisting their extracted text."""
-    sections_a = extract_comparison_sections(pdf_a)
-    sections_b = extract_comparison_sections(pdf_b)
-    return compare_extracted_sections(sections_a, sections_b, name_a, name_b)
 
 
 def compare_extracted_sections(sections_a, sections_b, name_a, name_b):

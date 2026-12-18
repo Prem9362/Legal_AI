@@ -2,6 +2,7 @@
     // All backend routes start with /api (see main.py)
     const API = "/api";
     const chatHistory = [];
+    let currentPdfUrl = "";
 
     const fileInput = document.getElementById("pdfFile");
     const drop = document.getElementById("drop");
@@ -18,8 +19,6 @@
     const questionInput = document.getElementById("question");
     const askBtn = document.getElementById("askBtn");
     const chips = document.getElementById("chips");
-
-
     /* ---------- choose / drag a file ---------- */
     fileInput.addEventListener("change", showFileName);
 
@@ -39,6 +38,8 @@
         fileName.hidden = false;
         uploadBtn.disabled = false;
         uploadBtn.textContent = "Upload & analyse";
+        if (currentPdfUrl.startsWith("blob:")) URL.revokeObjectURL(currentPdfUrl);
+        currentPdfUrl = URL.createObjectURL(file);
       }
     }
 
@@ -98,8 +99,7 @@
       addMessage("user", question);
       questionInput.value = "";
 
-      const loading = addMessage("bot", "");
-      loading.querySelector(".bubble").innerHTML = "<span class='dots'><span></span><span></span><span></span></span>";
+      const loading = addMessage("bot", "Reviewing the document…");
 
       try {
         const res = await fetch(API + "/ask", {
@@ -110,7 +110,11 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "Upload failed.");
 
-        loading.querySelector(".bubble").textContent = data.answer;
+        const answer = cleanAssistantAnswer(data.answer);
+        const answerBubble = loading.querySelector(".bubble");
+        answerBubble.replaceChildren();
+        renderCitations(answerBubble, answer);
+        chatHistory.push({ role: "user", content: question }, { role: "assistant", content: answer });
         addSources(loading, data.chunks);
       } catch (e) {
         loading.querySelector(".bubble").textContent =
@@ -129,18 +133,49 @@
 
 
     /* ---------- helpers ---------- */
+    function cleanAssistantAnswer(text) {
+      return String(text || "")
+        .replace(/\*\*([^*]+)\*\*/g, "$1")
+        .replace(/__([^_]+)__/g, "$1")
+        .replace(/(?<!\w)\*([^*]+)\*(?!\w)/g, "$1")
+        .replace(/`{1,3}/g, "")
+        .replace(/^#{1,6}\s+/gm, "")
+        .replace(/^\s*[-+•]\s+/gm, "")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+    }
+
     function addMessage(who, text) {
       const msg = document.createElement("div");
       msg.className = "msg " + who;
 
       const bubble = document.createElement("div");
       bubble.className = "bubble";
-      bubble.textContent = text;
+      renderCitations(bubble, text);
 
       msg.appendChild(bubble);
       messages.appendChild(msg);
       scrollDown();
       return msg;
+    }
+
+    function renderCitations(bubble, text) {
+      const pattern = /\[Page\s+(\d+)\]/g;
+      let cursor = 0;
+      let match;
+      while ((match = pattern.exec(text)) !== null) {
+        bubble.append(document.createTextNode(text.slice(cursor, match.index)));
+        const page = match[1];
+        const citation = document.createElement("a");
+        citation.className = "citation";
+        citation.href = currentPdfUrl ? `${currentPdfUrl}#page=${page}` : "#";
+        citation.target = "_blank";
+        citation.rel = "noopener";
+        citation.textContent = match[0];
+        bubble.append(citation);
+        cursor = pattern.lastIndex;
+      }
+      bubble.append(document.createTextNode(text.slice(cursor)));
     }
 
     function addSources(msg, chunks) {
@@ -204,7 +239,11 @@ function activateDocument(data, welcomeMessage) {
   flagsBtn.disabled = false;
   questionInput.placeholder = "Ask something about your contract...";
   setStatus("Ready: " + data.chunks + " sections indexed.", "ok");
+  if (!currentPdfUrl && data.filename) {
+    currentPdfUrl = API + "/document-file?filename=" + encodeURIComponent(data.filename);
+  }
   messages.replaceChildren();
+  chatHistory.length = 0;
   addMessage("bot", welcomeMessage);
   if (data.document_id) savedDocumentSelect.value = data.document_id;
 }
@@ -249,6 +288,9 @@ async function selectSavedDocument() {
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.detail || "Could not select that contract.");
+    currentPdfUrl = data.filename
+      ? API + "/document-file?filename=" + encodeURIComponent(data.filename)
+      : "";
     activateDocument(data, "Selected " + data.filename + ". Its saved index is ready to use.");
   } catch (error) {
     setStatus(error.message || "Could not select that contract.", "err");
@@ -274,8 +316,10 @@ async function restoreCurrentDocument() {
 
 async function initializeDocuments() {
   try {
-    await loadIndexedDocuments();
-    await restoreCurrentDocument();
+    const requestedId = new URLSearchParams(window.location.search).get("document_id");
+    await loadIndexedDocuments(requestedId);
+    if (requestedId && savedDocumentSelect.value) await selectSavedDocument();
+    else await restoreCurrentDocument();
   } catch (error) {
     setStatus(error.message || "Could not load your indexed documents.", "err");
   }

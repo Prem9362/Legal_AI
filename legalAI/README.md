@@ -38,19 +38,16 @@ python -m pip install -r backend/requirements.txt
 
 Set `GROQ_API_KEY` in `backend/.env`. For chatbot answer and comparison extraction caching, start a Redis server and set `REDIS_URL` in `backend/.env` (local default: `redis://localhost:6379/0`). Redis is optional. If it is unavailable, comparison caching falls back to PostgreSQL and process memory; the chatbot still works but does not cache answers. To save original PDFs and use the Documents page, also set `DATABASE_URL` and make sure that PostgreSQL is running with the configured database created.
 
-To email an issue review, configure SMTP in `backend/.env` (the app starts without it; email sending stays unavailable until configured):
+To email an issue review, configure Gmail MCP OAuth in `backend/.env`:
 
 ```env
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USERNAME=your-email@gmail.com
-SMTP_PASSWORD=your-provider-app-password
-SMTP_FROM_EMAIL=your-email@gmail.com
-SMTP_USE_SSL=false
-SMTP_USE_STARTTLS=true
+GMAIL_MCP_OAUTH_CLIENT_ID=your-google-oauth-client-id.apps.googleusercontent.com
+GMAIL_MCP_OAUTH_CLIENT_SECRET=your-google-oauth-client-secret
+# Optional; this is the default Google Gmail MCP endpoint.
+GMAIL_MCP_URL=https://gmailmcp.googleapis.com/mcp/v1
 ```
 
-Keep the SMTP password private and never commit `backend/.env`. The issue-review page pre-fills the signed-in account email as the recipient; you can edit it before pressing **Email report**. Sending requires that explicit button click. The Python MCP server runs locally over stdio and uses the SMTP settings above; Node.js is not required.
+Create a Google Cloud project and OAuth client for an AI-powered agent, then put its client ID and (if provided) client secret in the environment file. Select the AI-powered agent option for the OAuth client. The first email attempt opens Google sign-in/consent; the Gmail account you authorize is the sender. The signed-in Legal AI account email is prefilled as the recipient, and you may edit it before pressing **Email report**. The **Email report** click is the approval for one send; the MCP client grants only `ALLOW_ONCE`, never a lasting approval. No SMTP host, app password, Node.js, or local email server is needed. Keep `backend/.env` private and never commit it.
 
 Start the server:
 

@@ -1,10 +1,67 @@
 """PostgreSQL persistence for uploaded source documents."""
 
-import os
 import json
+import os
+from functools import lru_cache
 from urllib.parse import unquote, urlparse
 
 import pg8000
+
+
+def _connect(database_url: str):
+    """Open a PostgreSQL connection from the configured URL."""
+    url = urlparse(database_url)
+    return pg8000.connect(
+        user=unquote(url.username),
+        password=unquote(url.password),
+        host=url.hostname,
+        port=url.port or 5432,
+        database=url.path.lstrip("/"),
+    )
+
+
+@lru_cache(maxsize=4)
+def _ensure_uploaded_documents_table(database_url: str):
+    """Create or migrate the document table once per database URL per process."""
+    with _connect(database_url) as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS uploaded_documents (
+                id SERIAL PRIMARY KEY,
+                filename TEXT NOT NULL,
+                file_data BYTEA NOT NULL,
+                user_id TEXT,
+                document_id TEXT,
+                uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        cursor.execute("ALTER TABLE uploaded_documents ADD COLUMN IF NOT EXISTS user_id TEXT")
+        cursor.execute("ALTER TABLE uploaded_documents ADD COLUMN IF NOT EXISTS document_id TEXT")
+        cursor.execute("UPDATE uploaded_documents SET user_id = 'local' WHERE user_id IS NULL")
+        conn.commit()
+        cursor.close()
+
+
+@lru_cache(maxsize=4)
+def _ensure_comparison_cache_table(database_url: str):
+    """Create the persistent comparison cache once per database URL per process."""
+    with _connect(database_url) as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS comparison_extractions (
+                user_id TEXT NOT NULL,
+                content_hash TEXT NOT NULL,
+                sections_json TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (user_id, content_hash)
+            )
+            """
+        )
+        conn.commit()
+        cursor.close()
 
 
 def save_pdf_to_postgres(filename: str, pdf_bytes: bytes, user_id: str = "local", document_id: str | None = None) -> bool:
@@ -14,30 +71,9 @@ def save_pdf_to_postgres(filename: str, pdf_bytes: bytes, user_id: str = "local"
         return False
 
     try:
-        url = urlparse(database_url)
-        with pg8000.connect(
-            user=unquote(url.username),
-            password=unquote(url.password),
-            host=url.hostname,
-            port=url.port or 5432,
-            database=url.path.lstrip("/"),
-        ) as conn:
+        _ensure_uploaded_documents_table(database_url)
+        with _connect(database_url) as conn:
             cursor = conn.cursor()
-            cursor.execute(
-                """
-                CREATE TABLE IF NOT EXISTS uploaded_documents (
-                    id SERIAL PRIMARY KEY,
-                    filename TEXT NOT NULL,
-                    file_data BYTEA NOT NULL,
-                    user_id TEXT,
-                    document_id TEXT,
-                    uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                )
-                """
-            )
-            cursor.execute("ALTER TABLE uploaded_documents ADD COLUMN IF NOT EXISTS user_id TEXT")
-            cursor.execute("ALTER TABLE uploaded_documents ADD COLUMN IF NOT EXISTS document_id TEXT")
-            cursor.execute("UPDATE uploaded_documents SET user_id = 'local' WHERE user_id IS NULL")
             cursor.execute(
                 "INSERT INTO uploaded_documents (filename, file_data, user_id, document_id) VALUES (%s, %s, %s, %s)",
                 (filename, pdf_bytes, user_id, document_id),
@@ -56,14 +92,7 @@ def save_contract_flags(filename: str, perspective: str, results: dict, user_id:
         return False
 
     try:
-        url = urlparse(database_url)
-        with pg8000.connect(
-            user=unquote(url.username),
-            password=unquote(url.password),
-            host=url.hostname,
-            port=url.port or 5432,
-            database=url.path.lstrip("/"),
-        ) as conn:
+        with _connect(database_url) as conn:
             cursor = conn.cursor()
             cursor.execute(
                 """
@@ -96,14 +125,7 @@ def get_uploaded_pdf(filename: str, user_id: str = "local"):
     if not database_url:
         return None
 
-    url = urlparse(database_url)
-    with pg8000.connect(
-        user=unquote(url.username),
-        password=unquote(url.password),
-        host=url.hostname,
-        port=url.port or 5432,
-        database=url.path.lstrip("/"),
-    ) as conn:
+    with _connect(database_url) as conn:
         cursor = conn.cursor()
         cursor.execute(
             "SELECT file_data FROM uploaded_documents WHERE filename = %s AND user_id = %s ORDER BY id DESC LIMIT 1",
@@ -119,14 +141,7 @@ def get_uploaded_pdf_by_id(record_id: int, user_id: str = "local"):
     if not database_url:
         return None
 
-    url = urlparse(database_url)
-    with pg8000.connect(
-        user=unquote(url.username),
-        password=unquote(url.password),
-        host=url.hostname,
-        port=url.port or 5432,
-        database=url.path.lstrip("/"),
-    ) as conn:
+    with _connect(database_url) as conn:
         cursor = conn.cursor()
         cursor.execute(
             "SELECT file_data, filename FROM uploaded_documents WHERE id = %s AND user_id = %s",
@@ -142,31 +157,9 @@ def list_uploaded_documents(user_id: str = "local"):
     if not database_url:
         return None
 
-    url = urlparse(database_url)
-    with pg8000.connect(
-        user=unquote(url.username),
-        password=unquote(url.password),
-        host=url.hostname,
-        port=url.port or 5432,
-        database=url.path.lstrip("/"),
-    ) as conn:
+    _ensure_uploaded_documents_table(database_url)
+    with _connect(database_url) as conn:
         cursor = conn.cursor()
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS uploaded_documents (
-                id SERIAL PRIMARY KEY,
-                filename TEXT NOT NULL,
-                file_data BYTEA NOT NULL,
-                uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                user_id TEXT,
-                document_id TEXT
-            )
-            """
-        )
-        cursor.execute("ALTER TABLE uploaded_documents ADD COLUMN IF NOT EXISTS user_id TEXT")
-        cursor.execute("ALTER TABLE uploaded_documents ADD COLUMN IF NOT EXISTS document_id TEXT")
-        cursor.execute("UPDATE uploaded_documents SET user_id = 'local' WHERE user_id IS NULL")
-        conn.commit()
         cursor.execute("SELECT COUNT(*) FROM uploaded_documents WHERE user_id = %s", (user_id,))
         count = cursor.fetchone()[0]
         cursor.execute(
@@ -194,16 +187,9 @@ def delete_uploaded_document(record_id: int, user_id: str = "local"):
     if not database_url:
         raise RuntimeError("PostgreSQL is not configured.")
 
-    url = urlparse(database_url)
-    with pg8000.connect(
-        user=unquote(url.username),
-        password=unquote(url.password),
-        host=url.hostname,
-        port=url.port or 5432,
-        database=url.path.lstrip("/"),
-    ) as conn:
+    _ensure_uploaded_documents_table(database_url)
+    with _connect(database_url) as conn:
         cursor = conn.cursor()
-        cursor.execute("ALTER TABLE uploaded_documents ADD COLUMN IF NOT EXISTS document_id TEXT")
         cursor.execute(
             "SELECT filename, document_id FROM uploaded_documents WHERE id = %s AND user_id = %s",
             (record_id, user_id),
@@ -239,27 +225,9 @@ def get_comparison_sections_cache(user_id: str, content_hash: str):
     if not database_url:
         return None
 
-    url = urlparse(database_url)
-    with pg8000.connect(
-        user=unquote(url.username),
-        password=unquote(url.password),
-        host=url.hostname,
-        port=url.port or 5432,
-        database=url.path.lstrip("/"),
-    ) as conn:
+    _ensure_comparison_cache_table(database_url)
+    with _connect(database_url) as conn:
         cursor = conn.cursor()
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS comparison_extractions (
-                user_id TEXT NOT NULL,
-                content_hash TEXT NOT NULL,
-                sections_json TEXT NOT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                PRIMARY KEY (user_id, content_hash)
-            )
-            """
-        )
-        conn.commit()
         cursor.execute(
             "SELECT sections_json FROM comparison_extractions WHERE user_id = %s AND content_hash = %s",
             (user_id, content_hash),
@@ -276,26 +244,9 @@ def save_comparison_sections_cache(user_id: str, content_hash: str, sections: li
     if not database_url:
         return False
 
-    url = urlparse(database_url)
-    with pg8000.connect(
-        user=unquote(url.username),
-        password=unquote(url.password),
-        host=url.hostname,
-        port=url.port or 5432,
-        database=url.path.lstrip("/"),
-    ) as conn:
+    _ensure_comparison_cache_table(database_url)
+    with _connect(database_url) as conn:
         cursor = conn.cursor()
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS comparison_extractions (
-                user_id TEXT NOT NULL,
-                content_hash TEXT NOT NULL,
-                sections_json TEXT NOT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                PRIMARY KEY (user_id, content_hash)
-            )
-            """
-        )
         cursor.execute(
             """
             INSERT INTO comparison_extractions (user_id, content_hash, sections_json)
@@ -329,14 +280,7 @@ def create_auth_user(user_id: str, email: str, password_hash: str) -> bool:
     if not database_url:
         raise RuntimeError("DATABASE_URL is required to create an account.")
 
-    url = urlparse(database_url)
-    with pg8000.connect(
-        user=unquote(url.username),
-        password=unquote(url.password),
-        host=url.hostname,
-        port=url.port or 5432,
-        database=url.path.lstrip("/"),
-    ) as conn:
+    with _connect(database_url) as conn:
         cursor = conn.cursor()
         _ensure_auth_users_table(cursor)
         cursor.execute(
@@ -360,14 +304,7 @@ def get_auth_user_by_email(email: str):
     if not database_url:
         raise RuntimeError("DATABASE_URL is required to look up an account.")
 
-    url = urlparse(database_url)
-    with pg8000.connect(
-        user=unquote(url.username),
-        password=unquote(url.password),
-        host=url.hostname,
-        port=url.port or 5432,
-        database=url.path.lstrip("/"),
-    ) as conn:
+    with _connect(database_url) as conn:
         cursor = conn.cursor()
         _ensure_auth_users_table(cursor)
         cursor.execute(
@@ -388,14 +325,7 @@ def get_auth_user_by_id(user_id: str):
     if not database_url:
         raise RuntimeError("DATABASE_URL is required to look up an account.")
 
-    url = urlparse(database_url)
-    with pg8000.connect(
-        user=unquote(url.username),
-        password=unquote(url.password),
-        host=url.hostname,
-        port=url.port or 5432,
-        database=url.path.lstrip("/"),
-    ) as conn:
+    with _connect(database_url) as conn:
         cursor = conn.cursor()
         _ensure_auth_users_table(cursor)
         cursor.execute("SELECT id, email FROM auth_users WHERE id = %s", (user_id,))

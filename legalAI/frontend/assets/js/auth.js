@@ -10,6 +10,15 @@ if (authForm && authStatus) {
     authStatus.classList.add("ok");
   }
 
+  const password = document.getElementById("password");
+  const toggle = authForm.querySelector(".password-toggle");
+  toggle?.addEventListener("click", () => {
+    const visible = password.type === "password";
+    password.type = visible ? "text" : "password";
+    toggle.textContent = visible ? "Hide" : "Show";
+    toggle.setAttribute("aria-label", visible ? "Hide password" : "Show password");
+  });
+
   authForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const submitButton = authForm.querySelector("button[type='submit']");
@@ -20,6 +29,7 @@ if (authForm && authStatus) {
     };
 
     submitButton.disabled = true;
+    submitButton.classList.add("loading");
     authStatus.className = "status";
     authStatus.textContent = mode === "register" ? "Creating your account..." : "Signing in...";
 
@@ -44,6 +54,7 @@ if (authForm && authStatus) {
       authStatus.classList.add("err");
       authStatus.textContent = error.message || "Could not connect to the server.";
       submitButton.disabled = false;
+      submitButton.classList.remove("loading");
     }
   });
 }

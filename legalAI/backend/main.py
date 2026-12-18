@@ -25,4 +25,3 @@ app.add_middleware(
     https_only=os.getenv("COOKIE_SECURE", "false").lower() == "true",
 )
 app.include_router(api_router)
-app.state.documents_by_user = {}

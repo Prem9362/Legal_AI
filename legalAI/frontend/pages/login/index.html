@@ -4,12 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sign in | Legal AI Assistant</title>
-  <link rel="stylesheet" href="/css/style.css?v=7">
+  <link rel="stylesheet" href="/css/style.css?v=legal1">
 </head>
 <body class="auth-page">
   <main class="auth-layout">
     <section class="auth-intro">
-      <a class="auth-brand" href="/">Legal AI Assistant</a>
+      <a class="auth-brand" href="/">Legal AI</a>
       <div class="auth-message">
         <p class="auth-eyebrow">CONTRACT INTELLIGENCE</p>
         <h1>Understand your contracts with confidence.</h1>
@@ -25,10 +25,11 @@
         <label for="email">Email</label>
         <input id="email" name="email" type="email" autocomplete="email" required maxlength="254">
         <label for="password">Password</label>
-        <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="128">
-        <button class="btn auth-submit" type="submit">Sign in</button>
+        <div class="password-wrap"><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="128" aria-describedby="passwordError"><button class="password-toggle" type="button" aria-controls="password" aria-label="Show password">Show</button></div>
+        <small class="field-error" id="passwordError" aria-live="polite"></small>
+        <button class="btn auth-submit" type="submit"><span class="button-label">Sign in</span><span class="button-loading" aria-hidden="true">Please wait…</span></button>
       </form>
-      <p class="auth-switch">New to Legal AI Assistant? <a href="/register">Create an account</a></p>
+      <p class="auth-switch">New to Legal AI? <a href="/register">Create an account</a></p>
     </section>
   </main>
   <script src="/js/auth.js"></script>

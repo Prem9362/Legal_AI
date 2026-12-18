@@ -1,38 +1,70 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Dashboard | Legal AI Assistant</title>
-  <link rel="stylesheet" href="/css/style.css?v=7">
+  <title>Dashboard | Legal AI</title>
+  <link rel="stylesheet" href="/css/style.css?v=legal1">
 </head>
 <body>
-  <main class="dashboard-page">
-    <div class="dashboard-heading">
-      <div><h1>Dashboard</h1><p class="muted">Overview of your contract portfolio</p></div>
-      <a class="btn" href="/upload">Upload contract</a>
+  <main class="workspace">
+    <div class="page-heading">
+      <div>
+        <p class="eyebrow">YOUR WORKSPACE</p>
+        <h1>Document overview</h1>
+        <p class="muted">A clear view of your documents and ongoing reviews.</p>
+      </div>
+      <a class="btn" href="/upload">＋ &nbsp;Upload a document</a>
     </div>
-    <section class="dashboard-metrics">
-      <article class="card metric-card"><p>Documents analysed</p><strong id="documentCount">—</strong></article>
-      <article class="card metric-card"><p>High-risk clauses</p><strong class="metric-high">Not tracked</strong></article>
-      <article class="card metric-card"><p>Obligations due in 30 days</p><strong>Not tracked</strong></article>
-    </section>
-    <section class="card citation-card"><p>Answers with verified citations</p><strong>Not measured</strong></section>
-    <section class="dashboard-panels">
-      <article class="card"><h2>Risk by severity</h2><p class="muted">Run issue review from an uploaded contract to inspect findings.</p><a href="/upload">Go to upload</a></article>
-      <article class="card"><h2>Upcoming deadlines</h2><p class="muted">Deadline tracking is not available yet.</p></article>
-    </section>
-    <section class="card recent-card">
-      <h2>Recent uploads</h2>
-      <div class="table-scroll"><table class="dashboard-table"><thead><tr><th>Document</th><th>Uploaded</th><th>Action</th></tr></thead><tbody id="recentDocuments"></tbody></table></div>
-      <p id="dashboardStatus" class="status"></p>
-    </section>
+
+    <div class="dashboard-grid">
+      <section class="document-section">
+        <div class="section-heading">
+          <div>
+            <h2>My documents</h2>
+            <p class="muted">Your recent contract workspace</p>
+          </div>
+          <a class="text-link" href="/documents">View all documents <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="table-wrap">
+          <table class="document-table">
+            <thead>
+              <tr><th>DOCUMENT</th><th>TYPE</th><th>STATUS</th><th>UPLOADED</th><th>ACTIONS</th></tr>
+            </thead>
+            <tbody id="recentDocuments">
+              <tr><td colspan="5"><span class="skeleton-line"></span><span class="skeleton-line short"></span></td></tr>
+              <tr><td colspan="5"><span class="skeleton-line"></span><span class="skeleton-line short"></span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p id="dashboardStatus" class="status" role="status" aria-live="polite"></p>
+      </section>
+
+      <aside class="dashboard-aside">
+        <section class="upload-panel">
+          <span class="panel-icon" aria-hidden="true">↑</span>
+          <h2>Bring a document into focus.</h2>
+          <p>Upload a contract to ask questions, review clauses and compare versions.</p>
+          <a class="btn btn-outline" href="/upload">Upload PDF <span aria-hidden="true">→</span></a>
+          <small>PDF · Up to 20 MB</small>
+        </section>
+        <section class="continue-panel">
+          <div class="section-heading">
+            <div>
+              <h2>Continue reviewing</h2>
+              <p class="muted">Pick up where you left off</p>
+            </div>
+          </div>
+          <div id="continueReview" class="continue-empty">
+            <span class="empty-glyph">⌕</span>
+            <p>Your reviewed documents will appear here.</p>
+          </div>
+        </section>
+        <p class="trust-note"><span class="secure-dot"></span> Private by design <span>·</span> AI-assisted, not legal advice</p>
+      </aside>
+    </div>
   </main>
-  <script src="/js/shell.js?v=7"></script>
-  <script src="/js/dashboard.js"></script>
+  <script src="/js/shell.js?v=legal1"></script>
+  <script src="/js/dashboard.js?v=legal1"></script>
 </body>
 </html>
-
-
-
-

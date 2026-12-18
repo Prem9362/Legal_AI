@@ -10,4 +10,4 @@ pg8000
 PyMuPDF
 itsdangerous
 redis
-mcp>=2,<3
+langchain[mcp]>=1.4.0,<2
